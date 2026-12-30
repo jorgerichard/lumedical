@@ -131,7 +131,7 @@ export default function Patients() {
           }))
         : [];
       setPatients(normalizedPatients);
-      setStatusMessage({ type: '', text: '' });
+      setStatusMessage(previous => previous.type === 'error' ? { type: '', text: '' } : previous);
     } catch (err) {
       console.error('Error al cargar pacientes:', err.response?.data || err.message);
       setStatusMessage({
