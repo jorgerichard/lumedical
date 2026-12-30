@@ -1,0 +1,18 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: kine_lab
+      POSTGRES_USER: kine_lab
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a unique lab password}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - kine_pg_lab:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kine_lab -d kine_lab"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+volumes:
+  kine_pg_lab:

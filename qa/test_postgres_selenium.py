@@ -1,0 +1,61 @@
+"""Real React -> HTTP API -> SQLite lab; all records are synthetic."""
+import json,os,time,unittest,urllib.request
+from selenium import webdriver
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import WebDriverWait,Select
+from selenium.webdriver.support import expected_conditions as EC
+BASE='http://127.0.0.1:4173'
+API='http://127.0.0.1:3002/api'
+def call(method,path,body=None,token=None):
+    headers={'Content-Type':'application/json','Origin':BASE,'X-Kine-Request':'1'}
+    if token: headers['Cookie']=token
+    req=urllib.request.Request(API+path,data=json.dumps(body).encode() if body is not None else None,headers=headers,method=method)
+    with urllib.request.urlopen(req,timeout=10) as r:
+        data=json.load(r)
+        if path=='/auth/login':
+            assert 'token' not in data
+            data['session']=r.headers['Set-Cookie'].split(';')[0]
+        return data
+def rut(n):
+    nums=list(map(int,reversed(str(n)))); dv=11-sum(a*(2+i%6) for i,a in enumerate(nums))%11
+    return str(n)+'-'+('0' if dv==11 else 'K' if dv==10 else str(dv))
+def login_api():
+    return call('POST','/auth/login',{'email':os.environ['ADMIN_EMAIL'],'password':os.environ['ADMIN_PASSWORD']})['session']
+class Clinical(unittest.TestCase):
+    def setUp(self):
+        options=webdriver.ChromeOptions()
+        options.add_argument('--headless=new');options.add_argument('--window-size=1280,900');options.add_argument('--disable-dev-shm-usage')
+        self.driver=webdriver.Chrome(options=options);self.wait=WebDriverWait(self.driver,20)
+    def tearDown(self):self.driver.quit()
+    def select(self,css): return self.wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,css)))
+    def login(self,email,password):
+        self.driver.get(BASE+'/login')
+        self.select('input[type=email]').send_keys(email);self.select('input[type=password]').send_keys(password)
+        self.select('button[type=submit]').click()
+        self.wait.until(EC.url_contains('/dashboard'))
+    def test_anonymous_and_invite(self):
+        self.driver.get(BASE+'/patients');self.wait.until(EC.url_contains('/login'))
+        self.driver.get(BASE+'/register')
+        self.wait.until(EC.text_to_be_present_in_element((By.TAG_NAME,'h2'),'Acceso por invitación'))
+    def test_real_patient_roundtrip(self):
+        self.login(os.environ['ADMIN_EMAIL'],os.environ['ADMIN_PASSWORD'])
+        self.assertIsNone(self.driver.execute_script("return localStorage.getItem('token')"))
+        self.driver.get(BASE+'/patients')
+        self.wait.until(EC.element_to_be_clickable((By.XPATH,"//button[contains(.,'Nuevo Paciente')]"))).click()
+        for key,value in [('RUT del paciente',rut(99000010)),('Nombre','Paciente QA Selenium'),('Apellido','Ficticio'),('AAAA','1990'),('DD','15'),('Teléfono (9 dígitos)','000000000'),('Comuna','Puente Alto')]:
+            self.select("input[placeholder='"+key+"']").send_keys(value)
+        Select(self.select('form select')).select_by_value('01')
+        self.select('form button[type=submit]').click()
+        self.wait.until(EC.text_to_be_present_in_element((By.CSS_SELECTOR,'.status-message'),'Paciente creado correctamente'))
+        self.driver.refresh()
+        self.wait.until(EC.text_to_be_present_in_element((By.CSS_SELECTOR,'table'),'Paciente QA Selenium'))
+        records=call('GET','/patients',token=login_api())
+        self.assertEqual(sum(1 for p in records if p['firstName']=='Paciente QA Selenium'),1)
+    def test_professional_role_route(self):
+        t=login_api(); p=call('POST','/professionals',{'firstName':'QA','lastName':'Profesional','rut':rut(99000011),'correo':'clin-selenium@example.invalid','role':'kinesiologo'},t)
+        pw=os.environ['CLINICIAN_PASSWORD'];call('POST','/professionals/'+p['id']+'/account',{'password':pw},t)
+        self.login('clin-selenium@example.invalid',pw)
+        self.driver.get(BASE+'/professionals');self.wait.until(EC.url_contains('/dashboard'))
+        new_token=call('POST','/auth/login',{'email':'clin-selenium@example.invalid','password':pw})['session']
+        self.assertEqual(call('GET','/patients',token=new_token),[])
+if __name__=='__main__':unittest.main(verbosity=2)

@@ -1,3 +1,4 @@
+import { useAuth } from '../context/AuthContext';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createMessage, deleteMessage, getInboxMessages, getSentMessages, markMessageAsRead, toggleMessageStar } from '../services/api';
 import './Messages.css';
@@ -24,7 +25,7 @@ export default function Messages() {
   const [loading, setLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState({ type: '', text: '' });
 
-  const currentUser = JSON.parse(localStorage.getItem('user') || 'null');
+  const {user: currentUser}=useAuth();
 
   const fetchMessages = useCallback(async () => {
     setLoading(true);

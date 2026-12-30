@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import {
   getAppointments,
   getPatients,
@@ -8,7 +9,7 @@ import {
 import './Dashboard.css';
 
 export default function Dashboard() {
-  const [user, setUser] = useState(null);
+  const {user}=useAuth();
   const [stats, setStats] = useState({
     patients: 0,
     appointmentsToday: 0,
@@ -19,15 +20,6 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const navigate = useNavigate();
-
-  useEffect(() => {
-    const userData = localStorage.getItem('user');
-    if (!userData) {
-      navigate('/login');
-    } else {
-      setUser(JSON.parse(userData));
-    }
-  }, [navigate]);
 
   const loadStats = async () => {
     try {

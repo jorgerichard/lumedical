@@ -1,0 +1,1 @@
+{"name":"kine-total-postgresql-lab","version":"0.2.0","private":true,"type":"module","engines":{"node":">=24"},"scripts":{"start":"node server.mjs","bootstrap":"node bootstrap.mjs","test":"node --test test/*.test.mjs"},"dependencies":{"pg":"^8.16.3"}}

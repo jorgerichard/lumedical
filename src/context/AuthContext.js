@@ -1,166 +1,28 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
-import { authLogin, authRegister, getProfile } from '../services/api';
-
-const AuthContext = createContext();
-
-const parseJwt = (token) => {
-  try {
-    const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-    return JSON.parse(atob(base64));
-  } catch {
-    return null;
-  }
-};
-
-const getTokenExpiration = (token) => {
-  const payload = parseJwt(token);
-  return payload?.exp ? payload.exp * 1000 : null;
-};
-
+import { authLogin, authLogout, getProfile } from '../services/api';
+const AuthContext=createContext();
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    return null; // Profile is verified against the API before restoring a session.
-  });
-  const [token, setToken] = useState(() => localStorage.getItem('token') || null);
-  const [loading, setLoading] = useState(false);
-  const [initializing, setInitializing] = useState(true);
-  const [expiresAt, setExpiresAt] = useState(() => {
-    const tokenValue = localStorage.getItem('token');
-    return tokenValue ? getTokenExpiration(tokenValue) : null;
-  });
-  const timeoutRef = useRef(null);
-
-  const clearSessionTimeout = useCallback(() => {
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current);
-      timeoutRef.current = null;
-    }
-  }, []);
-
-  const logout = useCallback(() => {
-    setToken(null);
-    setUser(null);
-    setExpiresAt(null);
-    clearSessionTimeout();
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    // allow other parts of app to react
-    window.location.href = '/login';
-  }, [clearSessionTimeout]);
-
-  const scheduleSessionLogout = useCallback((tokenValue) => {
-    clearSessionTimeout();
-    const expiry = getTokenExpiration(tokenValue);
-    if (!expiry) return;
-
-    const now = Date.now();
-    const delay = expiry - now;
-    setExpiresAt(expiry);
-
-    if (delay <= 0) {
-      logout();
-      return;
-    }
-
-    timeoutRef.current = setTimeout(() => {
-      logout();
-    }, delay);
-  }, [clearSessionTimeout, logout]);
-
-  useEffect(() => {
-    const initializeSession = async () => {
-      if (!token) {
-        setInitializing(false);
-        return;
-      }
-
-      try {
-        const res = await getProfile();
-        setUser(res.data.user || null);
-        localStorage.setItem('user', JSON.stringify(res.data.user || null));
-      } catch (e) {
-        setUser(null);
-        setToken(null);
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-      } finally {
-        setInitializing(false);
-      }
-    };
-
-    initializeSession();
-  }, [token]);
-
-  const login = async (email, password) => {
-    setLoading(true);
-    try {
-      const res = await authLogin(email, password);
-      const t = res.data.token;
-      const u = res.data.user;
-      setToken(t);
-      setUser(u);
-      localStorage.setItem('token', t);
-      localStorage.setItem('user', JSON.stringify(u));
-      scheduleSessionLogout(t);
-      return res;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const register = async (firstName, lastName, email, password, role) => {
-    setLoading(true);
-    try {
-      const res = await authRegister(firstName, lastName, email, password, role);
-      const t = res.data.token;
-      const u = res.data.user;
-      setToken(t);
-      setUser(u);
-      localStorage.setItem('token', t);
-      localStorage.setItem('user', JSON.stringify(u));
-      scheduleSessionLogout(t);
-      return res;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    const handler = () => {
-      logout();
-    };
-    window.addEventListener('auth:logout', handler);
-    return () => window.removeEventListener('auth:logout', handler);
-  }, [logout]);
-
-  useEffect(() => {
-    if (token) {
-      scheduleSessionLogout(token);
-    } else {
-      clearSessionTimeout();
-      setExpiresAt(null);
-    }
-    return clearSessionTimeout;
-  }, [token, scheduleSessionLogout, clearSessionTimeout]);
-
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        token,
-        loading,
-        initializing,
-        expiresAt,
-        login,
-        register,
-        logout
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
-  );
+ const [user,setUser]=useState(null);
+ const [loading,setLoading]=useState(false);
+ const [initializing,setInitializing]=useState(true);
+ const generation=useRef(0);
+ const clear=useCallback(()=>{generation.current++;setUser(null);setInitializing(false)},[]);
+ useEffect(()=>{
+   // Remove state from the legacy bearer-token implementation, not used by this build.
+   localStorage.removeItem('token');localStorage.removeItem('user');
+   const current=++generation.current;
+   const handler=()=>clear();
+   window.addEventListener('auth:logout',handler);
+   getProfile().then(r=>{if(generation.current===current)setUser(r.data.user??null)}).catch(()=>{if(generation.current===current)setUser(null)}).finally(()=>{if(generation.current===current)setInitializing(false)});
+   return ()=>{generation.current++;window.removeEventListener('auth:logout',handler)};
+ },[clear]);
+ const login=async(email,password)=>{
+  setLoading(true);const current=++generation.current;
+  try{const response=await authLogin(email,password);if(generation.current===current){setUser(response.data.user??null);setInitializing(false)}return response}
+  finally{setLoading(false)}
+ };
+ const logout=async()=>{await authLogout();clear()};
+ // token is only a boolean compatibility flag for existing route guards, not a credential.
+ return <AuthContext.Provider value={{user,token:!!user,loading,initializing,login,logout}}>{children}</AuthContext.Provider>;
 }
-
-export function useAuth() {
-  return useContext(AuthContext);
-}
+export function useAuth(){return useContext(AuthContext)}

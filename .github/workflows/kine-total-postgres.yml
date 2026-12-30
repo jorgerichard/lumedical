@@ -1,0 +1,141 @@
+name: Kine Total - PostgreSQL security lab
+on:
+  push:
+    branches: [feature/kine-total-postgresql]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: kine_lab
+          POSTGRES_PASSWORD: fixture-ci-only
+          POSTGRES_DB: kine_lab
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U kine_lab -d kine_lab"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgresql://kine_lab:fixture-ci-only@127.0.0.1:5432/kine_lab
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: PostgreSQL integration and security
+        working-directory: backend/postgres
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+      - name: Backend dependency audit
+        working-directory: backend/postgres
+        run: npm audit --omit=dev --audit-level=high
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: kine_lab
+          POSTGRES_PASSWORD: fixture-ci-only
+          POSTGRES_DB: kine_ui
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U kine_lab -d kine_ui"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://kine_lab:fixture-ci-only@127.0.0.1:5432/kine_ui
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install backend and fresh React build
+        run: |
+          (cd backend/postgres && npm ci --ignore-scripts --no-audit --no-fund)
+          mkdir clean
+          cp package.json package-lock.json clean/
+          cp -r src public clean/
+          cd clean
+          npm ci --ignore-scripts --no-audit --no-fund
+          CI=false npm run build
+          CI=true npm test -- --watchAll=false --runInBand
+      - name: Selenium on React, session cookie and PostgreSQL
+        run: |
+          python -m pip install --disable-pip-version-check selenium==4.35.0
+          export ADMIN_FIRST_NAME=QA ADMIN_LAST_NAME=Ficticio ADMIN_EMAIL=admin@example.invalid
+          export ADMIN_PASSWORD="$(openssl rand -hex 24)" CLINICIAN_PASSWORD="$(openssl rand -hex 24)"
+          export FRONTEND_ORIGIN=http://127.0.0.1:4173 LAB_INSECURE_COOKIE=1
+          echo "::add-mask::$ADMIN_PASSWORD"
+          echo "::add-mask::$CLINICIAN_PASSWORD"
+          node backend/postgres/bootstrap.mjs
+          node backend/postgres/server.mjs > "$RUNNER_TEMP/kine-postgres.log" 2>&1 &
+          (cd clean && python ../qa/serve_real_frontend.py) > "$RUNNER_TEMP/kine-ui.log" 2>&1 &
+          for n in $(seq 1 30); do curl -fsS http://127.0.0.1:3002/api/health >/dev/null && curl -fsS http://127.0.0.1:4173/login >/dev/null && break; sleep 1; done
+          python qa/test_postgres_selenium.py
+  performance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: kine_lab
+          POSTGRES_PASSWORD: fixture-ci-only
+          POSTGRES_DB: kine_perf
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U kine_lab -d kine_perf"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://kine_lab:fixture-ci-only@127.0.0.1:5432/kine_perf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: JMeter 100 and 500 authenticated PostgreSQL requests
+        run: |
+          (cd backend/postgres && npm ci --ignore-scripts --no-audit --no-fund)
+          export ADMIN_FIRST_NAME=QA ADMIN_LAST_NAME=Ficticio ADMIN_EMAIL=admin@example.invalid
+          export ADMIN_PASSWORD="$(openssl rand -hex 24)" FRONTEND_ORIGIN=http://127.0.0.1:4173 LAB_INSECURE_COOKIE=1
+          echo "::add-mask::$ADMIN_PASSWORD"
+          node backend/postgres/bootstrap.mjs
+          node backend/postgres/server.mjs > "$RUNNER_TEMP/kine-pg-perf.log" 2>&1 &
+          for n in $(seq 1 30); do curl -fsS http://127.0.0.1:3002/api/health >/dev/null && break; sleep 1; done
+          SESSION="$(node qa/seed_pg_lab.mjs)"
+          echo "::add-mask::$SESSION"
+          curl -fsSL --retry 2 https://downloads.apache.org/jmeter/binaries/apache-jmeter-5.6.3.tgz.sha512 -o /tmp/jmeter.sha512
+          curl -fsSL --retry 2 https://dlcdn.apache.org/jmeter/binaries/apache-jmeter-5.6.3.tgz -o /tmp/apache-jmeter-5.6.3.tgz
+          python - <<'PY'
+          import hashlib,re,pathlib
+          expected=re.search(r'[0-9a-fA-F]{128}',pathlib.Path('/tmp/jmeter.sha512').read_text()).group().lower()
+          assert hashlib.sha512(pathlib.Path('/tmp/apache-jmeter-5.6.3.tgz').read_bytes()).hexdigest()==expected
+          PY
+          tar -xzf /tmp/apache-jmeter-5.6.3.tgz -C /tmp
+          for N in 100 500; do
+            if [ "$N" = 100 ]; then U=20; L=5; else U=50; L=10; fi
+            /tmp/apache-jmeter-5.6.3/bin/jmeter -Jjmeter.save.saveservice.output_format=csv -Jlabcookie="$SESSION" -Jusers="$U" -Jloops="$L" -n -t qa/postgres-api.jmx -l "/tmp/pg-$N.jtl" -j "/tmp/pg-$N.log"
+            python - "$N" <<'PY'
+          import csv,statistics,math,sys
+          n=int(sys.argv[1])
+          rows=list(csv.DictReader(open(f'/tmp/pg-{n}.jtl')))
+          assert len(rows)==n, f'Expected {n}: {len(rows)}'
+          elapsed=sorted(int(x['elapsed']) for x in rows)
+          errors=sum(x['success'].lower()!='true' or x['responseCode']!='200' for x in rows)
+          print(f'PostgreSQL JMeter: {n} requests, errors={errors}, mean_ms={statistics.mean(elapsed):.2f}, p95_ms={elapsed[math.ceil(len(elapsed)*.95)-1]}')
+          assert errors==0
+          PY
+          done

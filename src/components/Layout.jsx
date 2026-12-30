@@ -12,9 +12,8 @@ export default function Layout() {
   const isProfessional = user?.role && ['medico', 'kinesiologo', 'quiropractico', 'enfermera'].includes(user.role);
   const isAdmin = user?.role === 'admin';
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
+  const handleLogout = async () => {
+    try { await logout(); navigate('/login'); } catch { window.alert('No se confirmó el cierre de sesión. Inténtalo nuevamente.'); }
   };
 
   const closeMobileMenu = () => {

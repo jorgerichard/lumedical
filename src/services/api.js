@@ -1,41 +1,30 @@
 import axios from 'axios';
 
-export const API = axios.create({
-  baseURL: process.env.REACT_APP_API_URL || 'http://127.0.0.1:3002/api',
-  timeout: 15000
+export const API=axios.create({
+  baseURL:process.env.REACT_APP_API_URL || 'http://127.0.0.1:3002/api',
+  timeout:15000,
+  withCredentials:true
 });
-
-API.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+API.interceptors.request.use(config=>{
+  if(!['get','head','options'].includes((config.method||'get').toLowerCase())){
+    config.headers['X-Kine-Request']='1';
+    config.headers['Content-Type']='application/json';
   }
   return config;
 });
-
-API.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response?.status === 401 && !['/auth/login', '/auth/register'].includes(error.config?.url)) {
-      // Notify app to logout via event so AuthContext can handle it
-      try {
-        window.dispatchEvent(new Event('auth:logout'));
-      } catch (e) {
-        // fallback
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        window.location.href = '/login';
-      }
-    }
-    return Promise.reject(error);
+API.interceptors.response.use(response=>response,error=>{
+  if(error.response?.status===401&&!['/auth/login','/auth/profile','/auth/logout'].includes(error.config?.url)){
+    window.dispatchEvent(new Event('auth:logout'));
   }
-);
+  return Promise.reject(error);
+});
 
 // Auth
 export const authLogin = (email, password) => API.post('/auth/login', { email, password });
 export const authRegister = (firstName, lastName, email, password, role) =>
   API.post('/auth/register', { firstName, lastName, email, password, role });
 export const getProfile = () => API.get('/auth/profile');
+export const authLogout = () => API.post('/auth/logout', {});
 
 // Patients
 export const getPatients = () => API.get('/patients');
