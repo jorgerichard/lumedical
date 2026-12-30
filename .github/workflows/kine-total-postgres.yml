@@ -156,7 +156,6 @@ jobs:
           --health-interval 5s --health-timeout 3s --health-retries 12
     env:
       DATABASE_URL: postgresql://kine_admin:fixture-ci-operations-only@127.0.0.1:5432/kine_lab
-      PG_CONTAINER: ${{ job.services.postgres.id }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -171,6 +170,8 @@ jobs:
           (cd backend/postgres && npm ci --ignore-scripts --no-audit --no-fund)
           node --test ops/backup-crypto.test.mjs
       - name: HTTPS, least privilege, encrypted backup, independent restore
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
         shell: bash
         run: |
           set -euo pipefail
