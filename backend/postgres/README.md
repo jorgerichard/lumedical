@@ -100,3 +100,17 @@ pacientes ficticios. La consola indica dónde consultar las credenciales.
 No existe acceso desde el teléfono ni otros equipos; no abrir puertos ni
 publicar el certificado. La tarea de CI usa `DEMO_CHECK_ONLY=1`: verifica
 la API y el PDF y detiene los procesos; no deja un servidor público.
+
+### Demo móvil (Railway, exclusivamente laboratorio)
+La rama móvil incluye un Dockerfile con Node 24 y PostgreSQL 16 en un único
+servicio. Solo se expone el puerto HTTP de aplicación a la terminación TLS de
+Railway; PostgreSQL escucha exclusivamente en loopback. Requiere dos contraseñas
+aleatorias distintas en DEMO_ADMIN_PASSWORD y DEMO_CLINICIAN_PASSWORD, dominio
+Railway generado y volumen privado montado en /data para conservar la demo tras
+reinicios. No se usa ninguna base anterior ni se permite el alta de identidades
+que no cumplan el formato sintético (RUT 99…, teléfono 000000000, correo example.invalid).
+El banner avisa que es una demostración y no realiza cobros. La aplicación
+rechaza host, protocolo y origen incorrectos; el runtime usa un rol SQL
+sin DDL. El límite de intentos vive en el proceso y no sustituye MFA o WAF.
+El despliegue no está autorizado para pacientes reales; no activar pagos
+ni plan con costo.

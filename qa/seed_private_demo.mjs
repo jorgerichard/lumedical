@@ -1,9 +1,11 @@
 // Private HTTPS laboratory only. All identities and records are synthetic.
 const base=process.env.DEMO_ORIGIN??'https://127.0.0.1:8443';
+const transport=process.env.DEMO_INTERNAL_URL??base;
+if(transport!==base&&!/^http:\/\/127\.0\.0\.1:\d+$/.test(transport))throw Error('Internal seed transport must be loopback');
 if(!/^https:\/\/127\.0\.0\.1:\d+$/.test(base)||!process.env.DEMO_ADMIN_PASSWORD||!process.env.DEMO_CLINICIAN_PASSWORD)throw Error('Requires isolated loopback demo and generated passwords');
 const headers={'Content-Type':'application/json',Origin:base,'X-Kine-Request':'1'};
 async function req(method,path,data,cookie){
- const r=await fetch(base+'/api'+path,{method,headers:{...headers,...(cookie?{Cookie:cookie}:{})},body:data===undefined?undefined:JSON.stringify(data)});
+ const r=await fetch(transport+'/api'+path,{method,headers:{...headers,...(cookie?{Cookie:cookie}:{})},body:data===undefined?undefined:JSON.stringify(data)});
  if(!r.ok)throw Error(method+' '+path+' failed '+r.status);return {data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]};
 }
 const post=async(path,data,cookie)=>(await req('POST',path,data,cookie)).data;

@@ -1,0 +1,11 @@
+.git
+node_modules
+**/node_modules
+build
+dist
+.env*
+.demo-private
+**/*.key
+**/*.crt
+**/*.db
+**/*.sqlite*
