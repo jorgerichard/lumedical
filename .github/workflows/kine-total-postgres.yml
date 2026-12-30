@@ -285,3 +285,32 @@ jobs:
           grep -q 'Incorporación de profesionales' build/assets/*.js
           VITE_API_URL=/api VITE_DEMO_MODE=1 npm run build
           grep -q 'Solo datos ficticios' build/assets/*.js
+  professional-container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Fresh isolated persistent onboarding image; no outbound mail
+        shell: bash
+        run: |
+          set -euo pipefail
+          export KINE_ADMIN_PASSWORD="$(openssl rand -hex 24)" KINE_ADMIN_EMAIL=admin-fixture@example.com
+          export KINE_ADMIN_TOTP_SECRET=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ
+          echo "::add-mask::$KINE_ADMIN_PASSWORD"
+          export KINE_TEST_HOST=kine-onboarding-test.up.railway.app KINE_TEST_TRANSPORT=http://127.0.0.1:18081
+          docker build --build-arg KINE_IMAGE_MODE=onboarding -t kine-onboarding:ci .
+          docker volume create kine_onboarding_ci >/dev/null
+          trap 'docker rm -f kine_onboarding_ci >/dev/null 2>&1 || true; docker volume rm kine_onboarding_ci >/dev/null 2>&1 || true' EXIT
+          docker run -d --name kine_onboarding_ci -p 127.0.0.1:18081:8080 -v kine_onboarding_ci:/data -e RAILWAY_PUBLIC_DOMAIN="$KINE_TEST_HOST" -e KINE_ONBOARDING=1 -e KINE_ADMIN_PASSWORD -e KINE_ADMIN_EMAIL -e KINE_ADMIN_TOTP_SECRET -e KINE_INVITE_EMAIL_MODE=resend-professional -e KINE_RESEND_API_KEY=fixture-not-real kine-onboarding:ci
+          for n in $(seq 1 60); do curl -fsS -H "Host: $KINE_TEST_HOST" -H 'X-Forwarded-Proto: https' "$KINE_TEST_TRANSPORT/api/health" >/dev/null 2>&1 && break; sleep 1; done
+          node qa/verify_onboarding_container.mjs
+          docker stop --time 30 kine_onboarding_ci >/dev/null
+          test "$(docker inspect --format '{{.State.ExitCode}}' kine_onboarding_ci)" = 0
+          docker start kine_onboarding_ci >/dev/null
+          for n in $(seq 1 60); do curl -fsS -H "Host: $KINE_TEST_HOST" -H 'X-Forwarded-Proto: https' "$KINE_TEST_TRANSPORT/api/health" >/dev/null 2>&1 && break; sleep 1; done
+          KINE_AFTER_RESTART=1 node qa/verify_onboarding_container.mjs

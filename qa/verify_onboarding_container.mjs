@@ -1,0 +1,18 @@
+// No real identity or delivery; CI tests only password/MFA and a clean database.
+import assert from 'node:assert/strict';
+import {decodeTotpSecret,totpCode} from '../backend/postgres/admin-totp.mjs';
+const {KINE_TEST_HOST:host,KINE_TEST_TRANSPORT:base,KINE_ADMIN_EMAIL:email,KINE_ADMIN_PASSWORD:password,KINE_ADMIN_TOTP_SECRET:secret}=process.env;
+const origin='https://'+host;
+const req=async(method,path,body,cookie)=>{const r=await fetch(base+path,{method,headers:{Host:host,'X-Forwarded-Proto':'https',Origin:origin,'Content-Type':'application/json','X-Kine-Request':'1',...(cookie?{Cookie:cookie}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=r.headers.get('content-type')?.includes('application/json')?await r.json():await r.text();return {status:r.status,data,cookie:r.headers.get('set-cookie')?.split(';')[0]};};
+assert.equal((await req('GET','/api/health')).status,200);
+const html=await req('GET','/');const script=html.data.match(/src="([^"]+\.js)"/)?.[1];assert.ok(script);assert.ok((await req('GET',script)).data.includes('Incorporación de profesionales'));
+assert.equal((await req('POST','/api/auth/login',{email,password})).status,401);
+let step=Math.floor(Date.now()/30000);
+// At restart use a future acceptable step if the previous test consumed the current one.
+if(process.env.KINE_AFTER_RESTART==='1')step++;
+const sign=await req('POST','/api/auth/login',{email,password,otp:totpCode(decodeTotpSecret(secret),step)});
+assert.equal(sign.status,200);assert.ok(sign.cookie);assert.equal(sign.data.user.role,'admin');
+assert.deepEqual((await req('GET','/api/professionals',null,sign.cookie)).data,[]);
+for(const path of ['/api/patients','/api/payments','/api/reports','/api/appointments'])assert.equal((await req('GET',path,null,sign.cookie)).status,403);
+assert.equal((await req('POST','/api/auth/logout',{},sign.cookie)).status,204);
+console.log('Isolated container onboarding PASS; no invitation or patient created');
