@@ -1,9 +1,15 @@
 // No real identity or delivery; CI tests only password/MFA and a clean database.
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import {decodeTotpSecret,totpCode} from '../backend/postgres/admin-totp.mjs';
 const {KINE_TEST_HOST:host,KINE_TEST_TRANSPORT:base,KINE_ADMIN_EMAIL:email,KINE_ADMIN_PASSWORD:password,KINE_ADMIN_TOTP_SECRET:secret}=process.env;
 const origin='https://'+host;
-const req=async(method,path,body,cookie)=>{const r=await fetch(base+path,{method,headers:{Host:host,'X-Forwarded-Proto':'https',Origin:origin,'Content-Type':'application/json','X-Kine-Request':'1',...(cookie?{Cookie:cookie}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=r.status===204?null:r.headers.get('content-type')?.includes('application/json')?await r.json():await r.text();return {status:r.status,data,cookie:r.headers.get('set-cookie')?.split(';')[0]};};
+// Emulate Railway's reverse-proxy Host header, which fetch normalizes.
+const req=(method,path,body,cookie)=>new Promise((resolve,reject)=>{
+ const q=http.request(base+path,{method,headers:{Host:host,'X-Forwarded-Proto':'https',Origin:origin,'Content-Type':'application/json','X-Kine-Request':'1',...(cookie?{Cookie:cookie}:{})}},res=>{
+ const chunks=[];res.on('data',chunk=>chunks.push(chunk));res.on('end',()=>{const text=Buffer.concat(chunks).toString();const data=res.statusCode===204?null:res.headers['content-type']?.includes('application/json')?JSON.parse(text):text;resolve({status:res.statusCode,data,cookie:res.headers['set-cookie']?.[0]?.split(';')[0]})});
+ });q.on('error',reject);q.end(body?JSON.stringify(body):undefined);
+});
 assert.equal((await req('GET','/api/health')).status,200);
 const html=await req('GET','/');const script=html.data.match(/src="([^"]+\.js)"/)?.[1];assert.ok(script);assert.ok((await req('GET',script)).data.includes('Incorporación de profesionales'));
 assert.equal((await req('POST','/api/auth/login',{email,password})).status,401);
