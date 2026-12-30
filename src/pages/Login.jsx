@@ -4,12 +4,12 @@ import { useAuth } from '../context/AuthContext';
 import './Auth.css';
 
 export default function Login() {
-  const [email, setEmail] = useState('');
+  const location = useLocation();
+  const [email, setEmail] = useState(location.state?.email || '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
-  const location = useLocation();
 
   const { login, token, initializing } = useAuth();
 

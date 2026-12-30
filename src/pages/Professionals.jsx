@@ -44,7 +44,8 @@ export default function Professionals() {
     direccion: '',
     role: 'kinesiologo'
   });
-  const [invitation, setInvitation] = useState('');
+  const [invitation, setInvitation] = useState(null);
+  const demo = import.meta.env.VITE_DEMO_MODE==='1';
   const [busy, setBusy] = useState(false);
   const [statusMessage, setStatusMessage] = useState({ type: '', text: '' });
   const [profileProfessional, setProfileProfessional] = useState(null);
@@ -159,6 +160,8 @@ export default function Professionals() {
       return;
     }
 
+    if (busy) return;
+    setBusy(true); setInvitation(null);
     try {
       const payload = {
         firstName: form.firstName.trim(),
@@ -174,22 +177,22 @@ export default function Professionals() {
         await updateProfessional(editing, payload);
         
       } else {
-        await createProfessional(payload);
-        
+        const {data}=await createProfessional({...payload,invite:true});
+        showInvitation(data.invitation.token,data.correo);
       }
 
       resetForm();
       setShowForm(false);
       await fetchProfessionals();
-      setStatusMessage({type:'success',text:editing?'Profesional actualizado correctamente.':'Profesional creado correctamente.'});
-      setTimeout(() => setStatusMessage({ type: '', text: '' }), 4000);
+      setStatusMessage({type:'success',text:editing?'Profesional actualizado correctamente.':'Profesional guardado. Invitación pendiente de compartir.'});
     } catch (err) {
       console.error('Error al guardar profesional:', err.response?.data || err.message);
       setStatusMessage({ type: 'error', text: err.response?.data?.mensaje || 'Error al guardar profesional. Revisa los datos e intenta de nuevo.' });
-    }
+    } finally {setBusy(false);}
   };
 
   const handleEdit = (professional) => {
+    setInvitation(null);
     setEditing(professional.id);
     setForm({
       firstName: professional.firstName || '',
@@ -203,14 +206,22 @@ export default function Professionals() {
     setShowForm(true);
   };
 
+  const showInvitation=(token,email)=>{
+    const url=new URL('/register',window.location.origin);
+    url.hash='invitation='+token;
+    setInvitation({url:url.toString(),email});
+  };
+  const copyInvitation=async()=>{
+    try {await navigator.clipboard.writeText(invitation.url);setStatusMessage({type:'success',text:'Enlace copiado. Compártelo solo con el profesional correspondiente.'});}
+    catch {const field=document.querySelector('[aria-label="Enlace de invitación"]');field?.focus();field?.select();setStatusMessage({type:'success',text:'Selecciona y copia el enlace privado.'});}
+  };
   const handleInvitation = async p => {
-    setBusy(true); setInvitation('');
+    if(p.accountStatus==='invited'&&!window.confirm('¿Renovar? El enlace anterior dejará de funcionar.'))return;
+    setBusy(true); setInvitation(null);
     try {
       const {data}=await issueProfessionalInvitation(p.id);
-      const url=new URL('/register',window.location.origin);
-      url.hash='invitation='+data.token;
       await fetchProfessionals();
-      setInvitation(url.toString());
+      showInvitation(data.token,p.correo);
       setStatusMessage({type:'success',text:'Invitación de un solo uso, válida por 24 horas.'});
     } catch(err) {setStatusMessage({type:'error',text:err.response?.data?.mensaje||'No se pudo crear la invitación.'});}
     finally {setBusy(false);}
@@ -218,7 +229,7 @@ export default function Professionals() {
   const handleAccess=async p=>{
     const active=p.accountStatus==='suspended';
     if(!active&&!window.confirm('¿Suspender acceso? Se cerrarán sus sesiones.'))return;
-    setBusy(true);setInvitation('');
+    setBusy(true);setInvitation(null);
     try {await changeProfessionalAccess(p.id,active);await fetchProfessionals();setStatusMessage({type:'success',text:active?'Acceso reactivado.':'Acceso suspendido.'});}
     catch(err){setStatusMessage({type:'error',text:err.response?.data?.mensaje||'No se pudo cambiar el acceso.'});}
     finally{setBusy(false);}
@@ -231,6 +242,7 @@ export default function Professionals() {
         <button
           className="btn-primary"
           onClick={() => {
+            setInvitation(null);
             resetForm();
             setShowForm(!showForm);
           }}
@@ -239,6 +251,7 @@ export default function Professionals() {
         </button>
       </div>
 
+      <p>Una ficha no es una cuenta activa: el profesional debe abrir su invitación y definir su contraseña. Cada cuenta profesional ve sus propias atenciones, pacientes asignados, informes y pagos.</p>
       <div className="search-bar">
         <input
           type="text"
@@ -256,10 +269,11 @@ export default function Professionals() {
         </div>
       )}
 
-      {invitation && <section className="form-container"><label>Enlace privado de incorporación (no se ha enviado)<input readOnly value={invitation} aria-label="Enlace de invitación" onFocus={e=>e.target.select()}/></label><button type="button" onClick={()=>setInvitation('')}>Ocultar enlace</button></section>}
+      {invitation && <section className="form-container" aria-label="Invitación pendiente"><h3>Invitación generada para {invitation.email}</h3><p>El perfil quedó guardado. No se ha enviado un correo automático. Copia y comparte este enlace de forma privada; vence en 24 horas y solo se puede usar una vez.</p><label>Enlace privado de incorporación<input readOnly value={invitation.url} aria-label="Enlace de invitación" onFocus={e=>e.target.select()}/></label><button type="button" className="btn-primary" onClick={copyInvitation}>Copiar invitación</button><button type="button" onClick={()=>setInvitation(null)}>Ocultar enlace</button></section>}
 
       {showForm && (
         <form onSubmit={handleSubmit} className="form-container">
+          {demo&&<p role="note">Modo DEMO: utiliza únicamente datos ficticios. Ejemplo: RUT 99000030-1, correo prueba@example.invalid, teléfono 000000000 y dirección ficticia. No ingreses datos reales.</p>}
           <input
             type="text"
             placeholder="Nombre"
@@ -319,8 +333,8 @@ export default function Professionals() {
               </option>
             ))}
           </select>
-          <button type="submit" className="btn-success">
-            {editing ? 'Actualizar' : 'Guardar'}
+          <button type="submit" disabled={busy} className="btn-success">
+            {busy ? 'Guardando…' : editing ? 'Actualizar' : 'Guardar y generar invitación'}
           </button>
         </form>
       )}

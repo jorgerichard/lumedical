@@ -121,6 +121,40 @@ test('Flujo clínico persistente sobre DB relacional real',async t=>{
  const fresh=(await expect('POST','/auth/login',200,null,{email:'clin@example.invalid',password:clinPassword})).session;
  await expect('GET','/patients',200,fresh);await expect('POST','/auth/logout',204,fresh,{});await expect('GET','/patients',401,fresh);
  });
+ await t.test('alta atómica y aislamiento de dos kinesiólogos invitados',async()=>{
+ const A=await expect('POST','/professionals',201,a,{...professional(99000030,'isolated-a@example.invalid'),invite:true});
+ const B=await expect('POST','/professionals',201,a,{...professional(99000031,'isolated-b@example.invalid'),invite:true});
+ assert.equal(A.accountStatus,'invited');assert.equal(A.invitation.delivery,'manual');assert.equal(A.invitation.expiresInHours,24);assert.notEqual(A.invitation.token,B.invitation.token);
+ await expect('POST','/professionals',409,a,{...professional(99000032,'isolated-a@example.invalid'),invite:true});
+ await expect('POST','/professionals',409,a,{...professional(99000033,adminEmail),invite:true});
+ const listing=await expect('GET','/professionals',200,a);assert.equal(listing.filter(x=>x.correo==='isolated-a@example.invalid').length,1);assert.equal(listing.find(x=>x.id===A.id).accountStatus,'invited');assert.ok(!JSON.stringify(listing).includes(A.invitation.token));
+ const apw=password(),bpw=password();
+ await expect('POST','/auth/login',401,null,{email:A.correo,password:apw});
+ const activation=await expect('POST','/auth/accept-invitation',201,null,{token:A.invitation.token,password:apw,role:'admin'});assert.equal(activation.email,A.correo);
+ await expect('POST','/auth/accept-invitation',400,null,{token:A.invitation.token,password:apw});
+ await expect('POST','/auth/accept-invitation',201,null,{token:B.invitation.token,password:bpw});
+ const ac=(await expect('POST','/auth/login',200,null,{email:A.correo,password:apw}));const bc=(await expect('POST','/auth/login',200,null,{email:B.correo,password:bpw}));
+ assert.equal(ac.user.role,'kinesiologo');assert.equal(bc.user.role,'kinesiologo');
+ const aToken=ac.session,bToken=bc.session;
+ for(const session of [aToken,bToken])for(const resource of ['patients','appointments','reports','payments','evolutions'])assert.deepEqual(await expect('GET','/'+resource,200,session),[]);
+ const pA=await expect('POST','/patients',201,a,pat(99000034));const pB=await expect('POST','/patients',201,a,pat(99000035));
+ async function make(p,pr,session,amount){const visit=await expect('POST','/appointments',201,a,{patientId:p.id,professionalId:pr.id,appointmentDate:'2027-03-05',appointmentTime:'10:00',reason:'Prueba aislada'});await expect('POST','/appointments/'+visit.id+'/care',201,session,{notes:'Nota ficticia',treatmentPerformed:'Tratamiento ficticio',followupPlan:'Seguimiento ficticio'});const report=await expect('POST','/reports',201,session,{patientId:p.id,reportName:'Informe ficticio',reportType:'evolution',startDate:'2027-03-05',endDate:'2027-03-05',description:'Ficticio'});await expect('PUT','/reports/'+report.id,200,session,{status:'final'});const result=await expect('POST','/appointments/'+visit.id+'/payment',201,a,{amount,paymentMethod:'transfer'});return {visit,report,payment:result.payment}}
+ const x=await make(pA,A,aToken,31000),y=await make(pB,B,bToken,42000);
+ for(const [own,foreign,p,pr,session] of [[x,y,pA,A,aToken],[y,x,pB,B,bToken]]){
+  assert.deepEqual((await expect('GET','/patients',200,session)).map(z=>z.id),[p.id]);
+  assert.deepEqual((await expect('GET','/professionals',200,session)).map(z=>z.id),[pr.id]);
+  for(const [resource,record] of [['appointments',own.visit],['reports',own.report],['payments',own.payment]])assert.deepEqual((await expect('GET','/'+resource,200,session)).map(z=>z.id),[record.id]);
+  assert.equal((await expect('GET','/evolutions',200,session)).length,1);
+  assert.equal((await fetch(base+'/reports/'+own.report.id+'/pdf',{headers:{Cookie:session}})).status,200);
+  assert.equal((await fetch(base+'/reports/'+foreign.report.id+'/pdf',{headers:{Cookie:session}})).status,404);
+  await expect('GET','/appointments/'+foreign.visit.id+'/care',404,session);
+  await expect('PUT','/payments/'+foreign.payment.id,403,session,{status:'paid'});
+  await expect('PUT','/payments/'+own.payment.id,403,session,{status:'paid'});
+  const monthly=await expect('GET','/professionals/'+pr.id+'/patients?year=2027&month=3',200,session);assert.equal(monthly.patients[0].appointmentId,own.visit.id);assert.equal(monthly.patients[0].id,p.id);
+ }
+ assert.equal((await expect('GET','/professionals',200,a)).find(z=>z.id===A.id).accountStatus,'active');
+ assert.ok((await expect('GET','/payments',200,a)).some(z=>z.id===x.payment.id));assert.ok((await expect('GET','/payments',200,a)).some(z=>z.id===y.payment.id));
+ });
  await t.test('servidor no conserva cookies en claro',async()=>{const raw=a.split('=')[1];assert.equal((await db.query('SELECT count(*)::int n FROM sessions WHERE tokenhash=$1',[raw])).rows[0].n,0);assert.ok((await db.query('SELECT count(*)::int n FROM sessions WHERE length(tokenhash)=64')).rows[0].n>0)});
  await t.test('módulos no implementados no simulan éxito',async()=>{await expect('GET','/reports',200,a);await expect('GET','/messages',501,a)});
 });
