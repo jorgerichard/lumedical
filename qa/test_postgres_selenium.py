@@ -130,8 +130,9 @@ class Clinical(unittest.TestCase):
         t=login_api()
         call('POST','/patients',{'rut':rut(99000021),'firstName':'QA','lastName':'Paciente móvil','birthDate':'1990-01-01','phone':'000000000','state':'Puente Alto'},t)
         for width in [320,390,430,768]:
-            self.driver.set_window_size(width,844)
+            self.driver.execute_cdp_cmd('Emulation.setDeviceMetricsOverride',{'width':width,'height':844,'deviceScaleFactor':1,'mobile':True})
             self.driver.get(BASE+'/dashboard')
+            self.assertEqual(self.driver.execute_script('window.innerWidth'),width)
             self.wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.kt-bottom')))
             self.wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.summary-grid')))
             self.assertFalse(self.driver.find_element(By.CSS_SELECTOR,'.kt-drawer').is_displayed())
@@ -152,6 +153,7 @@ class Clinical(unittest.TestCase):
             self.driver.find_element(By.CSS_SELECTOR,'.kt-bottom a[href="/appointments"]').click()
             self.wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.kt-agenda-days')))
             self.assertLessEqual(self.driver.execute_script('document.documentElement.scrollWidth'),self.driver.execute_script('window.innerWidth')+1)
+        self.driver.execute_cdp_cmd('Emulation.clearDeviceMetricsOverride',{})
         self.driver.set_window_size(1280,900)
         self.driver.get(BASE+'/dashboard')
         self.wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR,'.kt-drawer')))
