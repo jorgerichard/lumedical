@@ -42,7 +42,7 @@ export default function Register() {
   return (
     <div className="auth-container">
       <div className="auth-card">
-        <h1>🏥 Salud System</h1>
+        <h1>🏥 Kine Total</h1>
         <h2>Registrarse</h2>
 
         {error && <div className="error-msg">{error}</div>}

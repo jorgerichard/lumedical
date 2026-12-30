@@ -29,7 +29,7 @@ export default function Layout() {
           <div className="brand">
             <span>🩺</span>
             <div>
-              <strong>Medical Agenda</strong>
+              <strong>Kine Total</strong>
               <small>Sistema clínico</small>
             </div>
           </div>
@@ -84,7 +84,7 @@ export default function Layout() {
         <header className="topbar">
           <div className="topbar-left">
             <button className="hamburger-btn" onClick={() => setMenuOpen(!menuOpen)}>☰</button>
-            <h1>Medical Agenda</h1>
+            <h1>Kine Total</h1>
           </div>
           <div className="topbar-right">
             <button className="topbar-action" onClick={() => navigate('/dashboard')}>Inicio</button>
