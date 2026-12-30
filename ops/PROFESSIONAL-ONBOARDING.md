@@ -42,3 +42,13 @@ Antes de permitir pacientes, pagos o informes: confirmar responsable y obligacio
 permisos clínicos de mínimo privilegio, MFA y recuperación, cifrado y ciclo de vida de respaldos
 fuera del host, restauración real en entorno separado, acceso y auditoría, política de privacidad
 y retención, pruebas independientes de seguridad y disponibilidad. No basta con quitar un banner.
+
+## Respaldo profesional
+Railway Trial/Free puede no ofrecer creación de snapshots; no contratar Pro sin autorización.
+El contenedor incorpora un operador dedicado: /app/ops/onboarding-recovery.sh backup <archivo.enc>.
+Usa pg_dump consistente y cifrado AES-256-GCM autenticado, clave independiente de 256 bits.
+Copiar el ciphertext a almacenamiento privado autorizado fuera del servicio y conservar la clave
+por separado en custodia del propietario. La clave TOTP del propietario se custodia por separado
+(por ejemplo en su gestor de contraseñas); no se exporta en el dump. La restauración debe ejecutarse
+solo en laboratorio aislado y base nueva kine_restore_* (requiere KINE_RESTORE_LAB=1), nunca sobre
+producción: autentica antes de restaurar y revoca la totalidad de sesiones e invitaciones pendientes.

@@ -18,6 +18,7 @@ COPY --from=builder /app/backend/postgres/node_modules ./backend/postgres/node_m
 COPY backend/postgres ./backend/postgres
 COPY qa/seed_private_demo.mjs ./qa/seed_private_demo.mjs
 COPY ops/start-mobile-demo.sh /usr/local/bin/start-mobile-demo
+COPY ops/backup-crypto.mjs ops/onboarding-recovery.sh /app/ops/
 RUN chmod 755 /usr/local/bin/start-mobile-demo
 ENV NODE_ENV=production NODE_OPTIONS=--max-old-space-size=192 PORT=8080
 EXPOSE 8080

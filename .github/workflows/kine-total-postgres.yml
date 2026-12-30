@@ -309,6 +309,13 @@ jobs:
           docker run -d --name kine_onboarding_ci -p 127.0.0.1:18081:8080 -v kine_onboarding_ci:/data -e RAILWAY_PUBLIC_DOMAIN="$KINE_TEST_HOST" -e KINE_ONBOARDING=1 -e KINE_ADMIN_PASSWORD -e KINE_ADMIN_EMAIL -e KINE_ADMIN_TOTP_SECRET -e KINE_INVITE_EMAIL_MODE=resend-professional -e KINE_RESEND_API_KEY=fixture-not-real kine-onboarding:ci
           for n in $(seq 1 60); do curl -fsS -H "Host: $KINE_TEST_HOST" -H 'X-Forwarded-Proto: https' "$KINE_TEST_TRANSPORT/api/health" >/dev/null 2>&1 && break; sleep 1; done
           node qa/verify_onboarding_container.mjs
+          export BACKUP_KEY="$(openssl rand -hex 32)"
+          echo "::add-mask::$BACKUP_KEY"
+          docker exec -e BACKUP_KEY kine_onboarding_ci bash /app/ops/onboarding-recovery.sh backup /tmp/onboarding-backup.enc
+          docker exec -e BACKUP_KEY -e KINE_RESTORE_LAB=1 kine_onboarding_ci bash /app/ops/onboarding-recovery.sh restore-lab /tmp/onboarding-backup.enc kine_restore_ci
+          docker exec kine_onboarding_ci bash -c 'export PGPASSWORD="$(cat /data/kine-onboarding/owner-password)"; test "$(psql -h 127.0.0.1 -U kine_admin -d kine_restore_ci -At -c "SELECT count(*) FROM users WHERE role=\$\$admin\$\$" )" = 1'
+          docker exec kine_onboarding_ci bash -c 'export PGPASSWORD="$(cat /data/kine-onboarding/owner-password)"; test "$(psql -h 127.0.0.1 -U kine_admin -d kine_restore_ci -At -c "SELECT count(*) FROM sessions WHERE revokedat IS NULL")" = 0'
+          echo 'Encrypted restore rehearsal PASS'
           docker stop --time 30 kine_onboarding_ci >/dev/null
           test "$(docker inspect --format '{{.State.ExitCode}}' kine_onboarding_ci)" = 0
           docker start kine_onboarding_ci >/dev/null
