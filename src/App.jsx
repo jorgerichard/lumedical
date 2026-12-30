@@ -21,7 +21,7 @@ import './App.css';
 function App() {
   return (
     <Router>
-      {import.meta.env.VITE_DEMO_MODE==='1'&&<div role="note" style={{background:"#fef3c7",color:"#78350f",padding:"10px",textAlign:"center",fontWeight:700}}>DEMOSTRACIÓN KINE TOTAL · Solo datos ficticios · Sin cobros reales</div>}
+      {import.meta.env.VITE_DEMO_MODE==='1'&&<div role="note" className="kt-demo-banner">DEMO · Solo datos ficticios · Sin cobros reales</div>}
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />

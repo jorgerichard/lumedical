@@ -8,7 +8,7 @@ const dateLabel=d=>new Intl.DateTimeFormat('es-CL',{weekday:'long',day:'numeric'
 const statuses={scheduled:'Agendada',completed:'Completada',cancelled:'Cancelada'};
 export default function Appointments({initialView='week'}){
  const {user}=useAuth(),admin=user?.role==='admin';
- const [rows,setRows]=useState([]),[patients,setPatients]=useState([]),[professionals,setProfessionals]=useState([]),[date,setDate]=useState(today),[view,setView]=useState(initialView),[pro,setPro]=useState(''),[status,setStatus]=useState(''),[form,setForm]=useState(null),[editing,setEditing]=useState(null),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false);
+ const [rows,setRows]=useState([]),[patients,setPatients]=useState([]),[professionals,setProfessionals]=useState([]),[date,setDate]=useState(today),[view,setView]=useState(()=>window.matchMedia('(max-width: 600px)').matches?'day':initialView),[pro,setPro]=useState(''),[status,setStatus]=useState(''),[form,setForm]=useState(null),[editing,setEditing]=useState(null),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false);
  const [care,setCare]=useState(null),[clinical,setClinical]=useState({notes:'',treatmentPerformed:'',followupPlan:''}),[paymentForm,setPaymentForm]=useState({amount:'',paymentMethod:'transfer',description:''});
  const refresh=async()=>{const a=await getAppointments();setRows(a.data)};
  useEffect(()=>{Promise.all([refresh(),getPatients().then(r=>setPatients(r.data)),getProfessionals().then(r=>setProfessionals(r.data))]).catch(()=>setMsg('No se pudo cargar la agenda.'))},[]);
@@ -27,7 +27,7 @@ export default function Appointments({initialView='week'}){
  const close=async(r,s)=>{if(!window.confirm(s==='completed'?'¿Confirmar atención completada?':'¿Cancelar esta atención?'))return;setBusy(true);try{await updateAppointment(r.id,{status:s});await refresh();setMsg(s==='completed'?'Atención completada.':'Atención cancelada.')}catch(e){setMsg(e.response?.data?.mensaje||'No se pudo cambiar el estado.')}finally{setBusy(false)}};
  return <div className="page"><h2>Agenda de atenciones</h2><p>Horario local de Chile · {admin?'Agenda del equipo':'Tus pacientes asignados'}</p>
  {msg&&<p role="status" className="status-message">{msg}</p>}
- <div className="form-container">
+ <div className="form-container kt-agenda-toolbar">
  <label>Fecha de consulta<input aria-label="Fecha de consulta" type="date" value={date} onChange={e=>{if(e.target.value)setDate(e.target.value)}}/></label>
  <button onClick={()=>setDate(add(date,view==='week'?-7:-1))}>← Anterior</button><button onClick={()=>setDate(today())}>Hoy</button><button onClick={()=>setDate(add(date,view==='week'?7:1))}>Siguiente →</button>
  <label>Vista<select value={view} onChange={e=>setView(e.target.value)}><option value="week">Semana</option><option value="day">Día</option></select></label>
@@ -49,7 +49,7 @@ export default function Appointments({initialView='week'}){
  {admin&&care.clinical&&<section><h4>Registro de pago interno</h4><p>No realiza cobros ni emite documentos tributarios.</p>
  {care.payment?<><p>{new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP'}).format(care.payment.amount)} · {care.payment.status==='paid'?'Recibido':care.payment.status==='pending'?'Pendiente':'Cancelado'}</p>{care.payment.status==='pending'&&<button disabled={busy} onClick={confirmPayment}>Confirmar pago recibido</button>}</>:<form className="form-container" onSubmit={savePayment}><label>Monto CLP<input name="amount" type="number" min="1" max="1000000000" step="1" required value={paymentForm.amount} onChange={e=>setPaymentForm({...paymentForm,amount:e.target.value})}/></label><label>Medio de pago<select name="paymentMethod" value={paymentForm.paymentMethod} onChange={e=>setPaymentForm({...paymentForm,paymentMethod:e.target.value})}><option value="transfer">Transferencia</option><option value="cash">Efectivo</option><option value="credit_card">Tarjeta</option></select></label><label>Referencia interna<input name="description" maxLength={500} value={paymentForm.description} onChange={e=>setPaymentForm({...paymentForm,description:e.target.value})}/></label><button type="submit" disabled={busy}>Registrar pago pendiente</button></form>}</section>}
  </section>}
- <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(240px,1fr))',gap:'12px'}}>{days.map(d=><section key={d} className="card-report" aria-label={dateLabel(d)}><h3 style={{textTransform:'capitalize'}}>{dateLabel(d)}</h3>
+ <div className="kt-agenda-days">{days.map(d=><section key={d} className="card-report" aria-label={dateLabel(d)}><h3 style={{textTransform:'capitalize'}}>{dateLabel(d)}</h3>
  {visible.filter(r=>r.appointmentDate===d).length===0&&<p>Sin atenciones</p>}
  {visible.filter(r=>r.appointmentDate===d).map(r=><article key={r.id} className="appointment-card"><h4>{r.appointmentTime} a {endTime(r)} · {statuses[r.status]}</h4><p>{r.patientFirstName} {r.patientLastName}</p><p>{r.professionalFirstName} {r.professionalLastName}</p><p>{r.reason||'Sin motivo registrado'}</p>
  {r.status!=='cancelled'&&<button disabled={busy} onClick={()=>openCare(r)}>{admin?'Ver ficha / pago':r.status==='scheduled'?'Registrar atención':'Ver ficha clínica'}</button>}

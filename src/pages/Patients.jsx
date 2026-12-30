@@ -717,7 +717,7 @@ export default function Patients() {
         </form>
       )}
 
-      <table className="table">
+      <table className="table kt-responsive-table" aria-label="Pacientes registrados">
         <thead>
           <tr>
             <th>Número</th>
@@ -735,18 +735,18 @@ export default function Patients() {
         <tbody>
           {patients.map((p) => (
             <tr key={p.id}>
-              <td>{p.rut}</td>
-              <td>{p.firstName}</td>
-              <td>{p.lastName}</td>
-              <td>{formatDate(p.birthDate)}</td>
-              <td>{formatDate(p.createdAt)}</td>
-              <td>{p.phone}</td>
-              <td>{p.city}</td>
-              <td>{p.comuna || p.state || ''}</td>
-              <td>
+              <td data-label="RUT">{p.rut}</td>
+              <td data-label="Nombre">{p.firstName}</td>
+              <td data-label="Apellido">{p.lastName}</td>
+              <td data-label="Nacimiento">{formatDate(p.birthDate)}</td>
+              <td data-label="Creado">{formatDate(p.createdAt)}</td>
+              <td data-label="Teléfono">{p.phone}</td>
+              <td data-label="Ciudad">{p.city}</td>
+              <td data-label="Comuna">{p.comuna || p.state || ''}</td>
+              <td data-label="Profesionales">
                 {assignedProfessionalsByPatient[p.id]?.length > 0 ? (
                   assignedProfessionalsByPatient[p.id].map((professional) => (
-                    <div key={professional.id} style={{ fontSize: '0.85rem', marginBottom: '4px' }}>
+                    <div key={professional.professionalId||professional.id} style={{ fontSize: '0.85rem', marginBottom: '4px' }}>
                       {professional.firstName} {professional.lastName} ({professional.role || 'Sin categoría'})
                     </div>
                   ))
@@ -755,7 +755,7 @@ export default function Patients() {
                 )}
               </td>
               {user && user.role === 'admin' && (
-                <td>
+                <td data-label="Acciones" className="kt-table-actions">
                   <>
                     <button className="btn-secondary" onClick={() => startScheduling(p)}>Agendar</button>
                     <button className="btn-primary" onClick={() => openProfessionalManager(p)}>Profesionales</button>

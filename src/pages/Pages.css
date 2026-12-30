@@ -625,3 +625,49 @@
     padding: 5px 8px;
   }
 }
+
+/* Scoped responsive controls and dense tables. Keep data and actions intact. */
+.kt-main .page{width:100%;max-width:1200px;min-width:0;padding:clamp(12px,2vw,24px);overflow-wrap:anywhere}
+.kt-main .page h2{font-size:clamp(20px,3vw,26px);line-height:1.25;color:#174b57;margin-bottom:8px}
+.kt-main .page p{line-height:1.5}
+.kt-main .form-container{min-width:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
+.kt-main .form-container label{display:grid;gap:5px;color:#345e65;font-size:13px;font-weight:650;min-width:0}
+.kt-main .form-container :is(input,select,textarea){min-width:0;max-width:100%;font-size:16px}
+.kt-main .page button{min-height:44px;font-size:14px;border-radius:10px;white-space:normal;overflow-wrap:anywhere}
+.kt-main .page button:not([class]){background:#e3f3f0;border:1px solid #c8e2dd;color:#165b64;padding:8px 12px;font-weight:650;cursor:pointer}
+.kt-main .page button:disabled{opacity:.55;cursor:not-allowed}
+.kt-main .cards-container{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.kt-main .card-report,.kt-main .appointment-card{min-width:0;padding:14px}
+.kt-main .card-report h3,.kt-main .appointment-card h4{font-size:17px;line-height:1.4}
+.kt-main .card-actions{grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:8px}
+.kt-main .kt-agenda-days{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
+.kt-main .kt-agenda-toolbar{grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));align-items:end}
+.kt-main .kt-table-actions button{margin:3px;min-height:44px}
+.kt-main .modal-content{max-width:min(600px,94vw);max-height:85dvh}
+@media(max-width:900px){
+ .kt-main .page{padding:15px 12px;border-radius:15px;box-shadow:0 6px 16px #15394308}
+ .kt-main .page-header{gap:10px;margin-bottom:14px;align-items:stretch}
+ .kt-main .page-header button{width:100%}
+ .kt-main .search-bar{margin-bottom:14px;gap:8px}
+ .kt-main .form-container{padding:12px}
+ .kt-main .kt-responsive-table{display:block;width:100%;margin:12px 0 0;min-width:0}
+ .kt-main .kt-responsive-table thead{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .kt-main .kt-responsive-table tbody{display:grid;gap:12px;min-width:0}
+ .kt-main .kt-responsive-table tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:12px;border:1px solid #dbe7e8;background:#f9fbfc;border-radius:13px;gap:8px;min-width:0}
+ .kt-main .kt-responsive-table td{display:block;border:0;padding:4px;min-width:0;text-align:left;white-space:normal;overflow-wrap:anywhere;font-size:14px}
+ .kt-main .kt-responsive-table td::before{content:attr(data-label);display:block;color:#627e85;font-size:11px;line-height:1.3;font-weight:700;margin-bottom:4px}
+ .kt-main .kt-responsive-table td[data-label="Correo"],.kt-main .kt-responsive-table td[data-label="Profesionales"],.kt-main .kt-responsive-table .kt-table-actions{grid-column:1/-1}
+ .kt-main .kt-table-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;border-top:1px solid #e0eaeb!important;padding-top:9px!important}
+ .kt-main .kt-table-actions::before{grid-column:1/-1}
+ .kt-main .kt-table-actions button{width:100%;margin:0;padding:9px 7px}
+ .kt-main .patient-select-row{grid-template-columns:minmax(0,1fr)}
+ .kt-main .modal-footer{flex-wrap:wrap}
+}
+@media(max-width:600px){
+ .kt-main .form-container:not(.kt-agenda-toolbar){grid-template-columns:minmax(0,1fr)}
+ .kt-main .kt-agenda-toolbar{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ .kt-main .kt-agenda-toolbar label,.kt-main .kt-agenda-toolbar .btn-primary{grid-column:1/-1}
+ .kt-main .kt-agenda-days{grid-template-columns:minmax(0,1fr)}
+ .kt-main .category-filters{gap:6px}
+ .kt-main .cards-container{grid-template-columns:minmax(0,1fr);gap:10px}
+}

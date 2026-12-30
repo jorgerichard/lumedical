@@ -338,7 +338,7 @@ export default function Professionals() {
           </button>
         ))}
       </div>
-      <table className="table">
+      <table className="table kt-responsive-table" aria-label="Profesionales registrados">
         <thead>
           <tr>
             <th>Nombre</th>
@@ -356,17 +356,17 @@ export default function Professionals() {
             .filter((professional) => categoryFilter === 'todo' || professional.role === categoryFilter)
             .map((professional) => (
             <tr key={professional.id}>
-              <td>{professional.firstName}</td>
-              <td>{professional.lastName}</td>
-              <td>{professional.rut}</td>
-              <td>{professional.correo}</td>
-              <td>{professional.telefono}</td>
-              <td>{professional.direccion}</td>
-              <td>
+              <td data-label="Nombre">{professional.firstName}</td>
+              <td data-label="Apellido">{professional.lastName}</td>
+              <td data-label="RUT">{professional.rut}</td>
+              <td data-label="Correo">{professional.correo}</td>
+              <td data-label="Teléfono">{professional.telefono}</td>
+              <td data-label="Dirección">{professional.direccion}</td>
+              <td data-label="Categoría">
                 <strong>{rolCategories.find(c => c.value === professional.role)?.label || professional.role}</strong>
               </td>
-              <td>{({active:'Activo',suspended:'Suspendido',invited:'Invitación pendiente',unlinked:'Sin cuenta'})[professional.accountStatus]||'Sin cuenta'}</td>
-              <td>
+              <td data-label="Acceso">{({active:'Activo',suspended:'Suspendido',invited:'Invitación pendiente',unlinked:'Sin cuenta'})[professional.accountStatus]||'Sin cuenta'}</td>
+              <td data-label="Acciones" className="kt-table-actions">
                 <button className="btn-secondary" onClick={() => openProfessionalProfile(professional)}>
                   Perfil
                 </button>
@@ -408,7 +408,7 @@ export default function Professionals() {
             {profileLoading ? (
               <p>Cargando los pacientes atendidos por este profesional...</p>
             ) : profilePatients.length > 0 ? (
-              <table className="table" style={{ marginTop: '0' }}>
+              <table className="table kt-responsive-table" aria-label="Atenciones del profesional" style={{ marginTop: '0' }}>
                 <thead>
                   <tr>
                     <th>Paciente</th>
@@ -424,14 +424,14 @@ export default function Professionals() {
                 <tbody>
                   {profilePatients.map((patient) => (
                     <tr key={patient.appointmentId}>
-                      <td>{patient.patientFirstName} {patient.patientLastName}</td>
-                      <td>{patient.rut}</td>
-                      <td>{patient.patientPhone}</td>
-                      <td>{patient.patientCity}</td>
-                      <td>{patient.patientState}</td>
-                      <td>{patient.appointmentDate}</td>
-                      <td>{patient.appointmentTime}</td>
-                      <td>{patient.reason}</td>
+                      <td data-label="Paciente">{patient.patientFirstName} {patient.patientLastName}</td>
+                      <td data-label="RUT">{patient.rut}</td>
+                      <td data-label="Teléfono">{patient.patientPhone}</td>
+                      <td data-label="Ciudad">{patient.patientCity}</td>
+                      <td data-label="Comuna">{patient.patientState}</td>
+                      <td data-label="Fecha">{patient.appointmentDate}</td>
+                      <td data-label="Hora">{patient.appointmentTime}</td>
+                      <td data-label="Motivo">{patient.reason}</td>
                     </tr>
                   ))}
                 </tbody>
