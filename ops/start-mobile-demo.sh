@@ -20,7 +20,7 @@ fi
 [[ -f "$data/owner-password" && -f "$data/app-password" ]] || { echo 'Missing private database credentials; refusing unsafe reset';exit 1; }
 gosu postgres pg_ctl -D "$PGDATA" -l "$PGDATA/server.log" -o "-h 127.0.0.1 -p 5432 -k /tmp -c shared_buffers=32MB -c max_connections=20 -c log_statement=none" -w start >/dev/null
 cleanup(){ if [[ -n "${api_pid:-}" ]];then kill "$api_pid" 2>/dev/null||true; wait "$api_pid" 2>/dev/null||true;fi; gosu postgres pg_ctl -D "$PGDATA" -m fast stop >/dev/null 2>&1||true; }
-trap cleanup EXIT;trap 'exit 130' INT;trap 'exit 0' TERM # Railway sleep/replacement sends SIGTERM; normal shutdown after cleanup.
+trap cleanup EXIT;trap 'exit 0' INT TERM # Intended orchestrator stop returns success after cleanup.
 owner_pw="$(cat "$data/owner-password")";app_pw="$(cat "$data/app-password")"
 export DATABASE_URL="postgresql://kine_admin:$owner_pw@127.0.0.1:5432/kine_lab"
 if [[ ! -f "$data/seeded" ]];then

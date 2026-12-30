@@ -18,4 +18,6 @@ COPY ops/start-mobile-demo.sh /usr/local/bin/start-mobile-demo
 RUN chmod 755 /usr/local/bin/start-mobile-demo
 ENV NODE_ENV=production NODE_OPTIONS=--max-old-space-size=192 PORT=8080
 EXPOSE 8080
+# PostgreSQL base image uses SIGINT; use a normal orchestrator shutdown signal.
+STOPSIGNAL SIGTERM
 ENTRYPOINT ["/usr/local/bin/start-mobile-demo"]

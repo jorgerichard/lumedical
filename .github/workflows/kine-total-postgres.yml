@@ -241,7 +241,9 @@ jobs:
           for n in $(seq 1 60); do curl -fsS -H "Host: $DEMO_TEST_HOST" -H 'X-Forwarded-Proto: https' "$DEMO_TEST_TRANSPORT/api/health" >/dev/null 2>&1 && break; sleep 1; done
           node qa/verify_mobile_demo.mjs
           docker stop --time 30 kine_mobile_ci >/dev/null
-          test "$(docker inspect --format '{{.State.ExitCode}}' kine_mobile_ci)" = 0
+          exit_code=$(docker inspect --format '{{.State.ExitCode}}' kine_mobile_ci)
+          echo "Stop exit code: $exit_code"
+          test "$exit_code" = 0
           docker start kine_mobile_ci >/dev/null
           for n in $(seq 1 60); do curl -fsS -H "Host: $DEMO_TEST_HOST" -H 'X-Forwarded-Proto: https' "$DEMO_TEST_TRANSPORT/api/health" >/dev/null 2>&1 && break; sleep 1; done
           node qa/verify_mobile_demo.mjs
