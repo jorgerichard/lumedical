@@ -5,7 +5,7 @@ import PatientProfessionalManager from '../components/PatientProfessionalManager
 import './Pages.css';
 
 const formatPhoneInput = (value) => value.replace(/\D/g, '').slice(0, 9);
-const formatRutInput = (value) => value.replace(/\D/g, '').slice(0, 12);
+const formatRutInput = (value) => value.replace(/[^0-9kK-]/g, '').toUpperCase().slice(0, 10);
 const formatDate = (dateValue) => {
   if (!dateValue) return '';
   const date = new Date(dateValue);
@@ -38,8 +38,8 @@ const validatePatientForm = ({ rut, firstName, lastName, birthDate, phone }) => 
   if (!rut || !firstName || !lastName || !birthDate || !phone) {
     return 'Todos los campos obligatorios deben estar completos.';
   }
-  if (!/^[0-9]{4,12}$/.test(rut)) {
-    return 'RUT inválido. Debe contener solo dígitos, sin espacios ni letras.';
+  if (!/^\d{7,8}-?[0-9K]$/.test(rut)) {
+    return 'RUT inválido. Incluye el dígito verificador.';
   }
   if (!/^[0-9]{9}$/.test(phone)) {
     return 'Teléfono inválido. Debe contener exactamente 9 dígitos.';
@@ -160,7 +160,6 @@ export default function Patients() {
       visibleProfessionals = visibleProfessionals.filter((p) => p.userId === user.id);
     }
 
-    console.log('fetchProfessionalAssignments: user.id:', user?.id, 'visibleProfessionals:', visibleProfessionals);
 
     if (visibleProfessionals.length === 0) {
       setProfessionalAssignments([]);
@@ -173,7 +172,6 @@ export default function Patients() {
         visibleProfessionals.map(async (professional) => {
           try {
             const res = await getAssignedPatientsByProfessional(professional.id);
-            console.log(`Pacientes asignados a ${professional.firstName} ${professional.lastName}:`, res.data);
             return {
               professional,
               patients: Array.isArray(res.data) ? res.data : []
@@ -187,7 +185,6 @@ export default function Patients() {
           }
         })
       );
-      console.log('assignmentResults:', assignmentResults);
       setProfessionalAssignments(assignmentResults);
     } catch (err) {
       console.error('Error al cargar asignaciones de profesionales:', err.response?.data || err.message);
@@ -613,8 +610,8 @@ export default function Patients() {
           <input
             type="text"
             placeholder="RUT del paciente"
-            inputMode="numeric"
-            maxLength={12}
+            inputMode="text"
+            maxLength={10}
             value={form.rut}
             onChange={(e) => setForm({ ...form, rut: formatRutInput(e.target.value) })}
             required

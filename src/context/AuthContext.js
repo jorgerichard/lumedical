@@ -5,7 +5,7 @@ const AuthContext = createContext();
 
 const parseJwt = (token) => {
   try {
-    const base64 = token.split('.')[1];
+    const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
     return JSON.parse(atob(base64));
   } catch {
     return null;
@@ -19,8 +19,7 @@ const getTokenExpiration = (token) => {
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
-    const raw = localStorage.getItem('user');
-    return raw ? JSON.parse(raw) : null;
+    return null; // Profile is verified against the API before restoring a session.
   });
   const [token, setToken] = useState(() => localStorage.getItem('token') || null);
   const [loading, setLoading] = useState(false);
@@ -75,11 +74,6 @@ export function AuthProvider({ children }) {
         return;
       }
 
-      if (user) {
-        setInitializing(false);
-        return;
-      }
-
       try {
         const res = await getProfile();
         setUser(res.data.user || null);
@@ -95,7 +89,7 @@ export function AuthProvider({ children }) {
     };
 
     initializeSession();
-  }, [token, user]);
+  }, [token]);
 
   const login = async (email, password) => {
     setLoading(true);

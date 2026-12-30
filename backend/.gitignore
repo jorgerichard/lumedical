@@ -1,0 +1,7 @@
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+.env
+node_modules/
+coverage/

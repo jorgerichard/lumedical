@@ -1,7 +1,8 @@
 import axios from 'axios';
 
-const API = axios.create({
-  baseURL: 'http://localhost:3002/api'
+export const API = axios.create({
+  baseURL: process.env.REACT_APP_API_URL || 'http://127.0.0.1:3002/api',
+  timeout: 15000
 });
 
 API.interceptors.request.use((config) => {
@@ -15,7 +16,7 @@ API.interceptors.request.use((config) => {
 API.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 && !['/auth/login', '/auth/register'].includes(error.config?.url)) {
       // Notify app to logout via event so AuthContext can handle it
       try {
         window.dispatchEvent(new Event('auth:logout'));

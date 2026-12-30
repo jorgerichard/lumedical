@@ -1,18 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import { API } from '../services/api';
 import '../pages/Pages.css';
-
-const API = axios.create({
-  baseURL: 'http://localhost:3002/api'
-});
-
-API.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
 
 export default function PatientProfessionalManager({ patientId, onClose, patientName }) {
   const [assignedProfessionals, setAssignedProfessionals] = useState([]);

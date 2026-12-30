@@ -1,0 +1,85 @@
+name: Kine Total - real lab backend
+on:
+  push:
+    branches: [feature/kine-total-backend]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Persistent database and API integration tests
+        working-directory: backend
+        run: npm test
+      - name: Fresh React build and unit tests
+        run: |
+          mkdir clean
+          cp package.json package-lock.json clean/
+          cp -r src public clean/
+          cd clean
+          npm ci --ignore-scripts --no-audit --no-fund
+          CI=false npm run build
+          CI=true npm test -- --watchAll=false --runInBand
+      - name: Install Selenium
+        run: python -m pip install --disable-pip-version-check selenium==4.35.0
+      - name: Selenium with original React plus real lab backend
+        run: |
+          export ADMIN_FIRST_NAME=QA ADMIN_LAST_NAME=Ficticio ADMIN_EMAIL=admin@example.invalid
+          export ADMIN_PASSWORD="$(openssl rand -hex 24)" CLINICIAN_PASSWORD="$(openssl rand -hex 24)"
+          export JWT_SECRET="$(openssl rand -hex 32)" DB_PATH="$RUNNER_TEMP/kine-lab.sqlite" FRONTEND_ORIGIN=http://127.0.0.1:4173
+          echo "::add-mask::$ADMIN_PASSWORD"
+          echo "::add-mask::$CLINICIAN_PASSWORD"
+          echo "::add-mask::$JWT_SECRET"
+          node backend/bootstrap.mjs
+          node backend/server.mjs > "$RUNNER_TEMP/kine-lab.log" 2>&1 &
+          (cd clean && python ../qa/serve_real_frontend.py) > "$RUNNER_TEMP/frontend.log" 2>&1 &
+          for n in $(seq 1 30); do curl -fsS http://127.0.0.1:3002/api/health >/dev/null && curl -fsS http://127.0.0.1:4173/login >/dev/null && break; sleep 1; done
+          python qa/test_real_backend_selenium.py
+  performance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: JMeter authenticated API load (loopback with real SQLite)
+        run: |
+          export ADMIN_FIRST_NAME=QA ADMIN_LAST_NAME=Ficticio ADMIN_EMAIL=admin@example.invalid
+          export ADMIN_PASSWORD="$(openssl rand -hex 24)" JWT_SECRET="$(openssl rand -hex 32)"
+          export DB_PATH="$RUNNER_TEMP/kine-performance.sqlite"
+          echo "::add-mask::$ADMIN_PASSWORD"
+          echo "::add-mask::$JWT_SECRET"
+          node backend/bootstrap.mjs
+          node backend/server.mjs > "$RUNNER_TEMP/kine-performance.log" 2>&1 &
+          for n in $(seq 1 30); do curl -fsS http://127.0.0.1:3002/api/health >/dev/null && break; sleep 1; done
+          TOKEN="$(node --input-type=module -e 'const r=await fetch("http://127.0.0.1:3002/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:process.env.ADMIN_EMAIL,password:process.env.ADMIN_PASSWORD})});if(!r.ok)throw Error("login failed");console.log((await r.json()).token)')"
+          echo "::add-mask::$TOKEN"
+          curl -fsSL --retry 2 https://downloads.apache.org/jmeter/binaries/apache-jmeter-5.6.3.tgz.sha512 -o /tmp/jmeter.sha512
+          curl -fsSL --retry 2 https://dlcdn.apache.org/jmeter/binaries/apache-jmeter-5.6.3.tgz -o /tmp/apache-jmeter-5.6.3.tgz
+          python - <<'PY'
+          import hashlib,re,pathlib
+          expected=re.search(r'[0-9a-fA-F]{128}',pathlib.Path('/tmp/jmeter.sha512').read_text()).group().lower()
+          assert hashlib.sha512(pathlib.Path('/tmp/apache-jmeter-5.6.3.tgz').read_bytes()).hexdigest()==expected
+          PY
+          tar -xzf /tmp/apache-jmeter-5.6.3.tgz -C /tmp
+          /tmp/apache-jmeter-5.6.3/bin/jmeter -Jjmeter.save.saveservice.output_format=csv -Jlabtoken="$TOKEN" -n -t qa/backend-api.jmx -l /tmp/kine-api.jtl -j /tmp/kine-api.log
+          python - <<'PY'
+          import csv,statistics,math
+          rows=list(csv.DictReader(open('/tmp/kine-api.jtl')))
+          assert len(rows)==100, f'Expected 100: {len(rows)}'
+          elapsed=sorted(int(x['elapsed']) for x in rows)
+          errors=sum(x['success'].lower()!='true' or x['responseCode']!='200' for x in rows)
+          print(f'JMeter API: 100 requests, errors={errors}, mean_ms={statistics.mean(elapsed):.2f}, p95_ms={elapsed[math.ceil(len(elapsed)*.95)-1]}')
+          assert errors==0
+          PY

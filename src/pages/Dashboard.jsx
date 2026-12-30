@@ -42,14 +42,6 @@ export default function Dashboard() {
       const appointments = appointmentsRes.data || [];
       const payments = paymentsRes.data || [];
 
-      console.log('=== APPOINTMENTS DEBUG ===');
-      console.log('Total appointments:', appointments.length);
-      console.log('First appointment:', appointments[0]);
-      if (appointments[0]) {
-        console.log('appointmentDate field:', appointments[0].appointmentDate);
-        console.log('appointmentDate type:', typeof appointments[0].appointmentDate);
-      }
-
       const today = new Date();
       const startOfWeek = new Date(today);
       startOfWeek.setDate(today.getDate() - today.getDay());

@@ -64,7 +64,7 @@ export default function Login() {
         </form>
 
         <p>
-          ¿Sin cuenta? <Link to="/register">Registrarse</Link>
+          ¿Sin cuenta? <Link to="/register">Solicitar acceso</Link>
         </p>
       </div>
     </div>

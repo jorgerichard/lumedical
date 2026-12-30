@@ -36,14 +36,14 @@ function App() {
           <Route path="/calendar" element={<Calendar />} />
           <Route path="/appointments" element={<Appointments />} />
           <Route path="/patients" element={<Patients />} />
-          <Route path="/professionals" element={<Professionals />} />
+          <Route path="/professionals" element={<ProtectedRoute allowedRoles={['admin']}><Professionals /></ProtectedRoute>} />
           <Route path="/evolution" element={<Evolution />} />
           <Route path="/payments" element={<Payments />} />
-          <Route path="/reports" element={<Reports />} />
-          <Route path="/treatments" element={<Treatments />} />
-          <Route path="/categories" element={<Categories />} />
+          <Route path="/reports" element={<ProtectedRoute allowedRoles={['admin']}><Reports /></ProtectedRoute>} />
+          <Route path="/treatments" element={<ProtectedRoute allowedRoles={['admin']}><Treatments /></ProtectedRoute>} />
+          <Route path="/categories" element={<ProtectedRoute allowedRoles={['admin']}><Categories /></ProtectedRoute>} />
           <Route path="/messages" element={<Messages />} />
-          <Route path="/configuration" element={<Configuration />} />
+          <Route path="/configuration" element={<ProtectedRoute allowedRoles={['admin']}><Configuration /></ProtectedRoute>} />
         </Route>
 
         <Route path="/" element={<Navigate to="/login" replace />} />
