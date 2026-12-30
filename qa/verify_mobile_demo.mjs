@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
+import http from 'node:http';
 const publicHost=process.env.DEMO_TEST_HOST??'kine-mobile-test.up.railway.app';
 const origin='https://'+publicHost,transport=process.env.DEMO_TEST_TRANSPORT??origin;
 const proxy=transport===origin?{}:{Host:publicHost,'X-Forwarded-Proto':'https'};
 const headers={...proxy,Origin:origin,'Content-Type':'application/json','X-Kine-Request':'1'};
-const req=async(method,path,body,cookie,extra={})=>fetch(transport+path,{method,headers:{...headers,...(cookie?{Cookie:cookie}:{}),...extra},body:body===undefined?undefined:JSON.stringify(body),redirect:'manual'});
+const req=async(method,path,body,cookie,extra={})=>{
+ const h={...headers,...(cookie?{Cookie:cookie}:{}),...extra},data=body===undefined?undefined:JSON.stringify(body);
+ if(transport===origin)return fetch(transport+path,{method,headers:h,body:data,redirect:'manual'});
+ // Node fetch normalizes Host for loopback URLs; use http.request to emulate a reverse proxy's original Host header.
+ return new Promise((resolve,reject)=>{const q=http.request(transport+path,{method,headers:h},res=>{const chunks=[];res.on('data',chunk=>chunks.push(chunk));res.on('end',()=>{const b=Buffer.concat(chunks);resolve({status:res.statusCode,headers:{get:key=>{const v=res.headers[key.toLowerCase()];return Array.isArray(v)?v[0]:v??null}},json:async()=>JSON.parse(b),arrayBuffer:async()=>b})})});q.on('error',reject);q.end(data)});
+};
 const login=async(email,password)=>{const x=await req('POST','/api/auth/login',{email,password});assert.equal(x.status,200);assert.match(x.headers.get('set-cookie'),/HttpOnly.*Secure/);return x.headers.get('set-cookie').split(';')[0]};
 const a=await login('admin-demo@example.invalid',process.env.DEMO_ADMIN_PASSWORD),c=await login('kine-demo@example.invalid',process.env.DEMO_CLINICIAN_PASSWORD);
 const pg=await req('GET','/api/patients',undefined,a);assert.equal(pg.status,200);assert.equal((await pg.json()).length,2);
