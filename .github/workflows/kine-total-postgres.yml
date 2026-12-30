@@ -1,7 +1,7 @@
-name: Kine Total - PostgreSQL security lab
+name: Kine Total - hardened frontend and PostgreSQL
 on:
   push:
-    branches: [feature/kine-total-postgresql]
+    branches: [feature/kine-total-frontend-security]
   workflow_dispatch:
 permissions:
   contents: read
@@ -64,12 +64,13 @@ jobs:
         run: |
           (cd backend/postgres && npm ci --ignore-scripts --no-audit --no-fund)
           mkdir clean
-          cp package.json package-lock.json clean/
-          cp -r src public clean/
+          cp package.json package-lock.json index.html vite.config.mjs clean/
+          cp -r src clean/
           cd clean
           npm ci --ignore-scripts --no-audit --no-fund
           CI=false npm run build
-          CI=true npm test -- --watchAll=false --runInBand
+          npm test
+          npm audit --audit-level=high
       - name: Selenium on React, session cookie and PostgreSQL
         run: |
           python -m pip install --disable-pip-version-check selenium==4.35.0

@@ -1,15 +1,16 @@
 import React, { act } from 'react';
+import { beforeEach,afterEach,test,expect,vi } from 'vitest';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import ProtectedRoute from './ProtectedRoute';
 import { useAuth } from '../context/AuthContext';
-jest.mock('../context/AuthContext', () => ({ useAuth: jest.fn() }));
+vi.mock('../context/AuthContext', () => ({ useAuth: vi.fn() }));
 let container, root;
 beforeEach(() => { global.IS_REACT_ACT_ENVIRONMENT = true; container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container); });
-afterEach(() => { act(() => root.unmount()); container.remove(); jest.clearAllMocks(); });
+afterEach(() => { act(() => root.unmount()); container.remove(); vi.clearAllMocks(); });
 function render(auth, roles) {
   useAuth.mockReturnValue(auth);
-  act(() => root.render(<MemoryRouter initialEntries={['/protected']} future={{v7_startTransition:true,v7_relativeSplatPath:true}}><Routes>
+  act(() => root.render(<MemoryRouter initialEntries={['/protected']}><Routes>
     <Route path="/protected" element={<ProtectedRoute allowedRoles={roles}><div>contenido protegido</div></ProtectedRoute>}/>
     <Route path="/login" element={<div>login</div>}/>
     <Route path="/dashboard" element={<div>dashboard</div>}/>

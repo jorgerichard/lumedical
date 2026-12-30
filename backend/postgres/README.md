@@ -6,7 +6,7 @@ Evolución del backend SQLite aprobado. Esta rama prepara un **nuevo esquema Pos
 1. Configurar una contraseña única de laboratorio y ejecutar `docker compose -f backend/postgres/compose.yml up -d` si se dispone de Docker. PostgreSQL solo publicado en loopback.
 2. En `backend/postgres`: `npm ci --ignore-scripts`. Definir `DATABASE_URL`, `ADMIN_FIRST_NAME`, `ADMIN_LAST_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` (mínimo 12 caracteres); `npm run bootstrap` una sola vez en BD aislada.
 3. Definir `FRONTEND_ORIGIN=http://127.0.0.1:3000` y `LAB_INSECURE_COOKIE=1` exclusivamente en ese laboratorio HTTP de loopback; `npm start`. La opción por defecto usa cookie Secure. API CPU local, no publicar a Internet.
-4. El frontend usa React, `REACT_APP_API_URL` opcional por defecto `http://127.0.0.1:3002/api`. En producción se requeriría HTTPS con un origen seguro, proxy aprobado, TLS de base de datos y secretos gestionados. No usar sesión demo con pacientes.
+4. El frontend usa React, `VITE_API_URL` opcional por defecto `http://127.0.0.1:3002/api`. En producción se requeriría HTTPS con un origen seguro, proxy aprobado, TLS de base de datos y secretos gestionados. No usar sesión demo con pacientes.
 5. Pruebas API: `TEST_DATABASE_URL` debe apuntar a PostgreSQL desechable de nombre `kine_lab` vacía; `npm test`. No se borra una BD con datos. GitHub Actions levanta tres servicios independientes para API, UI y carga local.
 
 ## Controles de esta fase
@@ -16,4 +16,4 @@ Evolución del backend SQLite aprobado. Esta rama prepara un **nuevo esquema Pos
 - Pruebas E2E React y JMeter con datos ficticios (20 pacientes; consulta autenticada con auditoría, no pagos reales ni carga de escritura clínica).
 
 ## Pendientes antes de uso real
-Auditoría formal de amenazas y privacidad, HTTPS/DB TLS, backup cifrado y restauración independiente, revocación ante cambio de contraseña/MFA, rate limiting distribuido, política de retención y acceso a fichas, separación de entornos y autorización operativa; migración de datos mediante proceso revisado con respaldo; duraciones y superposición completa de citas; interfaz de administración de cuentas; módulos secundarios. Los avisos de dependencias frontend se gestionan como etapa separada: no se autoriza producción.
+Auditoría formal de amenazas y privacidad, HTTPS/DB TLS, backup cifrado y restauración independiente, revocación ante cambio de contraseña/MFA, rate limiting distribuido, política de retención y acceso a fichas, separación de entornos y autorización operativa; migración de datos mediante proceso revisado con respaldo; duraciones y superposición completa de citas; interfaz de administración de cuentas; módulos secundarios. Herramientas frontend migradas de CRA a Vite/Vitest y dependencias directas actualizadas; ejecutar npm audit y pruebas completas. No se autoriza producción.
