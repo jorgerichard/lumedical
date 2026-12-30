@@ -2,6 +2,7 @@ import http from 'node:http';
 import { readFileSync, createReadStream, realpathSync, statSync } from 'node:fs';
 import { resolve, extname, sep } from 'node:path';
 import { openDb, createServer } from './server.mjs';
+import {prepareAdminSetup} from './admin-setup.mjs';
 import {createInvitationMailer} from './invitation-email.mjs';
 const root=realpathSync(process.env.FRONTEND_BUILD_DIR??'build');
 const port=Number(process.env.PORT??8080);
@@ -12,11 +13,13 @@ const onboarding=process.env.KINE_ONBOARDING==='1';
 if(onboarding!== (process.env.KINE_IMAGE_MODE==='onboarding'))throw Error('Build/runtime mode mismatch');
 if(onboarding&&new URL(process.env.DATABASE_URL).pathname!=='/kine_onboarding')throw Error('Onboarding database must be separate');
 const db=await openDb(undefined,{migrate:false});
-if(onboarding&&(await db.query('SELECT version FROM schema_versions WHERE version=5')).rowCount!==1)throw Error('Onboarding schema missing');
+if(onboarding&&(await db.query('SELECT version FROM schema_versions WHERE version=6')).rowCount!==1)throw Error('Onboarding schema missing');
 let invitationMailer;
 if(onboarding){if(process.env.KINE_INVITE_EMAIL_MODE!=='resend-professional')throw Error('Explicit professional mail mode required');invitationMailer=createInvitationMailer({origin,mode:'resend-professional',apiKey:process.env.KINE_RESEND_API_KEY});}else{if(process.env.KINE_INVITE_EMAIL_MODE==='resend-professional')throw Error('Cannot enable general sending in demo');try{invitationMailer=createInvitationMailer({origin,mode:process.env.KINE_INVITE_EMAIL_MODE??'manual',apiKey:process.env.KINE_RESEND_API_KEY,pilotEmail:process.env.KINE_INVITE_PILOT_EMAIL});}
 catch{console.error('Correo piloto no configurado; invitaciones manuales disponibles');invitationMailer=createInvitationMailer({mode:'manual'});}}
-const api=createServer({db,origin,secureCookies:true,syntheticOnly:!onboarding,onboarding,adminTotpSecret:process.env.KINE_ADMIN_TOTP_SECRET,invitationMailer});
+const adminSetupEnabled=onboarding&&process.env.KINE_ADMIN_SETUP_MODE==='email';
+if(adminSetupEnabled){const state=await prepareAdminSetup({db,email:process.env.KINE_ADMIN_EMAIL,origin,apiKey:process.env.KINE_RESEND_API_KEY,generation:process.env.KINE_ADMIN_SETUP_GENERATION??'initial'});console.log('Admin setup mail: '+state);}
+const api=createServer({db,origin,secureCookies:true,syntheticOnly:!onboarding,onboarding,adminSetupEnabled,adminTotpSecret:process.env.KINE_ADMIN_TOTP_SECRET,invitationMailer});
 const request=api.listeners('request')[0];
 const formats={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.ico':'image/x-icon','.webp':'image/webp','.woff2':'font/woff2'};
 const end=(res,status)=>{res.writeHead(status);res.end()};

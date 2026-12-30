@@ -75,7 +75,7 @@ const selectRecord=(db,kind,id,locked=false)=>one(db,'SELECT r.*, p.firstName pa
 const recordRows=async(db,u,k,pid)=>{const sql='SELECT r.*,p.firstName patientFirstName,p.firstName patientName,p.lastName patientLastName,pr.firstName professionalFirstName,pr.lastName professionalLastName,pr.role professionalRole,pr.rut professionalRut FROM '+k+' r JOIN patients p ON p.id=r.patientId JOIN professionals pr ON pr.id=r.professionalId WHERE p.archived=0';const params=[];let where='';if(u.role!=='admin'){where+=' AND r.professionalId=?';params.push(await professionalFor(db,u)??'')}if(pid){await getPatient(db,u,pid);where+=' AND r.patientId=?';params.push(pid)}return all(db,sql+where+' ORDER BY r.id',...params)};
 async function body(req){const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;must(size<=65536,413,'Solicitud demasiado grande');chunks.push(chunk)}try{const v=JSON.parse(Buffer.concat(chunks).toString()||'{}');must(v&&typeof v==='object'&&!Array.isArray(v),400,'Solicitud inválida');return v}catch{throw err(400,'JSON inválido')}}
 function reply(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(status===204?'':JSON.stringify(data))}
-export function createServer({db,origin='http://127.0.0.1:3000',secureCookies=true,allowLegacyFixtures=false,syntheticOnly=false,onboarding=false,adminTotpSecret,invitationMailer=createInvitationMailer({mode:'manual'})}){
+export function createServer({db,origin='http://127.0.0.1:3000',secureCookies=true,allowLegacyFixtures=false,syntheticOnly=false,onboarding=false,adminTotpSecret,adminSetupEnabled=false,invitationMailer=createInvitationMailer({mode:'manual'})}){
  must(secureCookies||/^http:\/\/127\.0\.0\.1:\d+$/.test(origin),500,'Cookies inseguras solo en laboratorio loopback');
  const totp=onboarding?decodeTotpSecret(adminTotpSecret):null;
  if(onboarding)must(!syntheticOnly&&!allowLegacyFixtures,500,'Onboarding must be isolated from demo fixtures');
@@ -98,6 +98,17 @@ export function createServer({db,origin='http://127.0.0.1:3000',secureCookies=tr
    else if(resource==='patient-professional')must(parts.length<=6,404,'Ruta no disponible');
    else must(parts.length<=4,404,'Ruta no disponible');
    if(resource==='health'&&method==='GET'&&!id){await one(db,'SELECT 1');return reply(res,200,{status:'ok'})}
+   if(resource==='auth'&&['admin-setup-info','admin-setup-accept'].includes(id)&&method==='POST'){
+    must(onboarding&&adminSetupEnabled,404,'Ruta no encontrada');
+    const b=await body(req);rate([['admin-setup-ip:'+(req.socket.remoteAddress??'local'),12]]);
+    must(typeof b.token==='string'&&/^[A-Za-z0-9_-]{43}$/.test(b.token),400,'Activación inválida o vencida');
+    const getSetup=async locked=>one(db,"SELECT id,email FROM admin_setup WHERE id=1 AND tokenHash=? AND expiresAt>now() AND consumedAt IS NULL"+(locked?' FOR UPDATE':''),tokenHash(b.token));
+    if(id==='admin-setup-info'){const setup=await getSetup(false);must(setup&&!(await one(db,"SELECT 1 FROM users WHERE role='admin'")),400,'Activación inválida o vencida');return reply(res,200,{email:setup.email,totpSecret:adminTotpSecret})}
+    pass(b.password);must(b.password.length>=16,400,'La contraseña ADMIN debe tener al menos 16 caracteres');
+    const step=matchTotp(totp,b.otp);must(step!==null,400,'Código de autenticador incorrecto');
+    const result=await transaction(db,async()=>{const setup=await getSetup(true);must(setup&&!(await one(db,"SELECT 1 FROM users WHERE role='admin'")),400,'Activación inválida o vencida');const user=await createUser(db,{firstName:'Admin',lastName:'Kine Total',email:setup.email,password:b.password},'admin');await run(db,'UPDATE users SET mfaLastStep=? WHERE id=?',step,user.id);await run(db,'UPDATE admin_setup SET consumedAt=now() WHERE id=1');await audit(db,user,'activate_admin','user',user.id);return user.email});
+    return reply(res,201,{message:'Administrador activado',email:result});
+   }
    if(resource==='auth'&&id==='login'&&method==='POST'){
     const b=await body(req),e=email(b.email);const ip='login-ip:'+(req.socket.remoteAddress??'local'),account='login-account:'+e;
     rate([[ip,60],[account,8]]);const user=await one(db,'SELECT * FROM users WHERE email=? AND active=1',e);

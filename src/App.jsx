@@ -6,6 +6,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import Onboarding from './pages/Onboarding';
+import AdminSetup from './pages/AdminSetup';
 const onboarding=import.meta.env.VITE_ONBOARDING_MODE==='1';
 import Calendar from './pages/Calendar';
 import Appointments from './pages/Appointments';
@@ -28,6 +29,7 @@ function App() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        {onboarding&&<Route path="/admin-setup" element={<AdminSetup/>}/>}
 
         <Route
           element={

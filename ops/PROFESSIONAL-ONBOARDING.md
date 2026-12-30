@@ -14,13 +14,17 @@ en PostgreSQL. La cuenta profesional solo consulta su ficha y no tiene permisos 
 - Crear servicio HTTPS separado con volumen privado en /data; construir con
   Docker build arg KINE_IMAGE_MODE=onboarding, iniciar con KINE_ONBOARDING=1,
   KINE_INVITE_EMAIL_MODE=resend-professional, dominio HTTPS asignado, clave Resend de solo envío
-  limitada al subdominio avisos.kine-total.cl, correo ADMIN autorizado, contraseña inicial exclusiva
-  (24+ caracteres, privada) y secreto TOTP base32 aleatorio de al menos 160 bits.
-  El administrador configura su autenticador y su propia contraseña por un canal seguro antes de
-  publicar. No usar secretos de demo ni publicar códigos de configuración en GitHub o logs.
-- KINE_ADMIN_PASSWORD solo se utiliza al iniciar una BD nueva; retirarlo de variables tras verificar
-  acceso, sin cambiar la contraseña ya almacenada. Resguardar el secreto TOTP y procedimiento de
-  recuperación fuera del repositorio. No se habilita producción si el segundo factor no está configurado.
+  limitada al subdominio avisos.kine-total.cl y correo ADMIN autorizado.
+  Configurar KINE_ADMIN_SETUP_MODE=email y KINE_ADMIN_SETUP_GENERATION=initial. Enviar una sola
+  invitación administrativa autorizada; la aplicación crea 160 bits aleatorios de secreto TOTP
+  en un archivo privado del nuevo volumen, un token de activación hasheado en BD y un enlace
+  válido 24h al correo. El usuario define su contraseña (16+ caracteres) y configura su
+  autenticador en HTTPS; solo quien dispone del enlace puede ver la clave de incorporación.
+  No usar secretos de demo, publicar códigos ni abrir el enlace de activación del dueño.
+- Rearranques no reenvían el mensaje. Si falla o vence y todavía no hay ADMIN, una nueva generación
+  requiere aprobación de un reenvío; no reactivar tokens antiguos. Una vez activo, el código de
+  configuración no se mostrará nuevamente. El usuario conserva una copia privada de la clave TOTP
+  en su gestor de contraseñas; la recuperación debe ensayarse sin usar datos reales.
 - Nueva ruta /data/kine-onboarding y DB kine_onboarding. El runtime solo tiene permisos a users,
   sessions, professionals, vista agregada de límite de invitaciones e inserción de auditoría;
   NO puede acceder a tablas de pacientes, agenda, evolución, pagos o informes.

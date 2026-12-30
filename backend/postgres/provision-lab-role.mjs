@@ -16,7 +16,7 @@ try {
   const dbName=onboarding?'kine_onboarding':'kine_lab';
   await c.query('REVOKE ALL ON DATABASE '+dbName+' FROM PUBLIC; GRANT CONNECT ON DATABASE '+dbName+' TO kine_app; GRANT USAGE ON SCHEMA public TO kine_app');
   await c.query('GRANT SELECT ON schema_versions TO kine_app');
-  if(onboarding){await c.query('GRANT SELECT,INSERT,UPDATE ON users,sessions,professionals TO kine_app');await c.query('GRANT SELECT ON onboarding_invite_budget TO kine_app');}else{await c.query('GRANT SELECT,INSERT,UPDATE ON users,sessions,patients,professionals,appointments,evolutions,payments,reports TO kine_app');await c.query('GRANT SELECT,INSERT,DELETE ON assignments TO kine_app');}
+  if(onboarding){await c.query('GRANT SELECT,INSERT,UPDATE ON users,sessions,professionals,admin_setup TO kine_app');await c.query('GRANT SELECT ON onboarding_invite_budget TO kine_app');}else{await c.query('GRANT SELECT,INSERT,UPDATE ON users,sessions,patients,professionals,appointments,evolutions,payments,reports TO kine_app');await c.query('GRANT SELECT,INSERT,DELETE ON assignments TO kine_app');}
   await c.query('GRANT INSERT ON audit_events TO kine_app; GRANT USAGE ON SEQUENCE audit_events_id_seq TO kine_app');
   await c.query('COMMIT');
   console.log('Runtime role provisioned; audit append-only, no DDL or administrator privileges');

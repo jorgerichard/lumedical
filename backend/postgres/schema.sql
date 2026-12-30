@@ -164,4 +164,11 @@ CREATE OR REPLACE VIEW onboarding_invite_budget AS SELECT
  count(*) FILTER (WHERE createdAt>now()-interval '24 hours')::int daily,
  count(*) FILTER (WHERE createdAt>now()-interval '1 hour')::int hourly
  FROM audit_events WHERE action='issue_invitation';
+CREATE TABLE IF NOT EXISTS admin_setup (
+ id INTEGER PRIMARY KEY CHECK(id=1), email TEXT NOT NULL,
+ tokenHash TEXT NOT NULL, expiresAt TIMESTAMPTZ NOT NULL, generation TEXT NOT NULL,
+ delivery TEXT NOT NULL CHECK(delivery IN ('pending','accepted','failed','uncertain')),
+ consumedAt TIMESTAMPTZ
+);
+INSERT INTO schema_versions(version) VALUES(6) ON CONFLICT DO NOTHING;
 COMMIT;

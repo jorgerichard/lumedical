@@ -5,10 +5,14 @@ cd /app
 # Distinct runtime modes, directories and databases. Never promote demo records.
 onboarding=0; db_name=kine_lab; data=/data/kine-demo
 if [[ "${KINE_ONBOARDING:-0}" == 1 ]];then
-  [[ "${KINE_IMAGE_MODE:-}" == onboarding && "${KINE_ADMIN_EMAIL:-}" == *@* && "${KINE_ADMIN_EMAIL:-}" != *.invalid && "${KINE_ADMIN_TOTP_SECRET:-}" =~ ^[A-Z2-7]{32,64}$ && "${KINE_INVITE_EMAIL_MODE:-}" == resend-professional && -n "${KINE_RESEND_API_KEY:-}" ]] || { echo 'Production onboarding prerequisites missing'; exit 1; }
+  [[ "${KINE_IMAGE_MODE:-}" == onboarding && "${KINE_ADMIN_EMAIL:-}" == *@* && "${KINE_ADMIN_EMAIL:-}" != *.invalid && "${KINE_INVITE_EMAIL_MODE:-}" == resend-professional && -n "${KINE_RESEND_API_KEY:-}" ]] || { echo 'Production onboarding prerequisites missing'; exit 1; }
   mountpoint -q /data || { echo "Persistent onboarding volume required"; exit 1; }
   onboarding=1; db_name=kine_onboarding; data=/data/kine-onboarding
-  [[ -f "$data/seeded" || "${KINE_ADMIN_PASSWORD:-}" =~ ^[a-zA-Z0-9_-]{24,128}$ ]] || { echo 'Set unique strong administrator password'; exit 1; }
+  if [[ "${KINE_ADMIN_SETUP_MODE:-}" == email ]];then
+    [[ "${KINE_ADMIN_EMAIL:-}" != *@example.com ]] || { echo 'Fixture email prohibited in real setup'; exit 1; }
+  else
+    [[ "${KINE_ADMIN_EMAIL:-}" == *@example.com && "${KINE_ADMIN_TOTP_SECRET:-}" =~ ^[A-Z2-7]{32,64}$ && ( -f "$data/seeded" || "${KINE_ADMIN_PASSWORD:-}" =~ ^[a-zA-Z0-9_-]{24,128}$ ) ]] || { echo 'Direct password initialization is fixture-only'; exit 1; }
+  fi
 else
 [[ "${KINE_IMAGE_MODE:-demo}" == demo ]] || { echo "Build/runtime mode mismatch"; exit 1; }
 [[ "${DEMO_ADMIN_PASSWORD:-}" =~ ^[a-zA-Z0-9_-]{20,128}$ ]] && [[ "${DEMO_CLINICIAN_PASSWORD:-}" =~ ^[a-zA-Z0-9_-]{20,128}$ ]] && [[ "$DEMO_ADMIN_PASSWORD" != "$DEMO_CLINICIAN_PASSWORD" ]] || { echo 'Set two distinct strong demo passwords'; exit 1; }
@@ -16,6 +20,15 @@ fi
 [[ "${RAILWAY_PUBLIC_DOMAIN:-}" =~ ^[a-z0-9-]+\.up\.railway\.app$ ]] || { echo 'Configure a Railway HTTPS domain';exit 1; }
 mkdir -p "$data"
 chown root:postgres "$data";chmod 750 "$data"
+if [[ "$onboarding" == 1 && "${KINE_ADMIN_SETUP_MODE:-}" == email ]];then
+  if [[ ! -f "$data/admin-totp" ]];then
+    [[ ! -f "$data/seeded" ]] || { echo 'Missing administrator authenticator recovery secret; no unsafe reset'; exit 1; }
+    node --input-type=module -e "import {makeTotpSecret} from './backend/postgres/admin-setup.mjs'; process.stdout.write(makeTotpSecret())" > "$data/admin-totp"
+    chmod 600 "$data/admin-totp"
+  fi
+  export KINE_ADMIN_TOTP_SECRET="$(cat "$data/admin-totp")"
+  [[ "$KINE_ADMIN_TOTP_SECRET" =~ ^[A-Z2-7]{32,64}$ ]] || exit 1
+fi
 export PGDATA="$data/pgdata"
 if [[ ! -f "$PGDATA/PG_VERSION" ]];then
   mkdir -p "$PGDATA";chown postgres:postgres "$PGDATA";chmod 700 "$PGDATA"
@@ -35,7 +48,9 @@ if [[ ! -f "$data/seeded" ]];then
   # Stop if interrupted instead of silently resetting an existing database.
   PGPASSWORD="$owner_pw" psql -h 127.0.0.1 -U kine_admin -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE $db_name" >/dev/null
   if [[ "$onboarding" == 1 ]];then
-    ADMIN_FIRST_NAME=Admin ADMIN_LAST_NAME=Kine\ Total ADMIN_EMAIL="$KINE_ADMIN_EMAIL" ADMIN_PASSWORD="$KINE_ADMIN_PASSWORD" node backend/postgres/bootstrap.mjs
+    if [[ "${KINE_ADMIN_SETUP_MODE:-}" != email ]];then
+      ADMIN_FIRST_NAME=Admin ADMIN_LAST_NAME=Kine\ Total ADMIN_EMAIL="$KINE_ADMIN_EMAIL" ADMIN_PASSWORD="$KINE_ADMIN_PASSWORD" node backend/postgres/bootstrap.mjs
+    fi
     KINE_ONBOARDING=1 APP_DB_PASSWORD="$app_pw" node backend/postgres/provision-lab-role.mjs
   else
   ADMIN_FIRST_NAME=Admin ADMIN_LAST_NAME=Demostración ADMIN_EMAIL=admin-demo@example.invalid ADMIN_PASSWORD="$DEMO_ADMIN_PASSWORD" node backend/postgres/bootstrap.mjs
