@@ -39,7 +39,7 @@ function App() {
           <Route path="/professionals" element={<ProtectedRoute allowedRoles={['admin']}><Professionals /></ProtectedRoute>} />
           <Route path="/evolution" element={<Evolution />} />
           <Route path="/payments" element={<Payments />} />
-          <Route path="/reports" element={<ProtectedRoute allowedRoles={['admin']}><Reports /></ProtectedRoute>} />
+          <Route path="/reports" element={<ProtectedRoute allowedRoles={['admin','kinesiologo']}><Reports /></ProtectedRoute>} />
           <Route path="/treatments" element={<ProtectedRoute allowedRoles={['admin']}><Treatments /></ProtectedRoute>} />
           <Route path="/categories" element={<ProtectedRoute allowedRoles={['admin']}><Categories /></ProtectedRoute>} />
           <Route path="/messages" element={<Messages />} />

@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { getProfessionals, createProfessional, updateProfessional, deleteProfessional, searchProfessionals, getProfessionalPatients } from '../services/api';
+import { getProfessionals, createProfessional, updateProfessional, issueProfessionalInvitation, changeProfessionalAccess, searchProfessionals, getProfessionalPatients } from '../services/api';
 import './Pages.css';
 
 const formatRutInput = (value) => {
-  const clean = value.replace(/[^0-9-]/g, '');
+  const clean = value.toUpperCase().replace(/[^0-9K-]/g, '');
+  if (/^\d{7,8}-[0-9K]?$/.test(clean)) return clean;
   const digits = clean.replace(/-/g, '').slice(0, 9);
   if (digits.length <= 8) {
     return digits;
@@ -17,8 +18,8 @@ const validateProfessionalForm = ({ firstName, lastName, rut, correo, telefono, 
   if (!firstName || !lastName || !rut || !correo || !telefono || !direccion || !role) {
     return 'Todos los campos son obligatorios.';
   }
-  if (!/^\d{8}-\d$/.test(rut)) {
-    return 'RUT inválido. Debe tener formato 12345678-9 y solo números con un guion.';
+  if (!/^\d{7,8}-[\dK]$/.test(rut)) {
+    return 'RUT inválido. Usa el formato 12345678-9 o dígito K.';
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
     return 'Correo inválido.';
@@ -41,8 +42,10 @@ export default function Professionals() {
     correo: '',
     telefono: '',
     direccion: '',
-    role: 'medico'
+    role: 'kinesiologo'
   });
+  const [invitation, setInvitation] = useState('');
+  const [busy, setBusy] = useState(false);
   const [statusMessage, setStatusMessage] = useState({ type: '', text: '' });
   const [profileProfessional, setProfileProfessional] = useState(null);
   const [profileMonth, setProfileMonth] = useState(new Date().toISOString().slice(0, 7));
@@ -145,7 +148,7 @@ export default function Professionals() {
 
   const resetForm = () => {
     setEditing(null);
-    setForm({ firstName: '', lastName: '', rut: '', correo: '', telefono: '', direccion: '', role: 'medico' });
+    setForm({ firstName: '', lastName: '', rut: '', correo: '', telefono: '', direccion: '', role: 'kinesiologo' });
   };
 
   const handleSubmit = async (e) => {
@@ -161,23 +164,24 @@ export default function Professionals() {
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
         rut: form.rut.trim(),
-        email: form.correo.trim().toLowerCase(),
-        phone: form.telefono.trim(),
-        address: form.direccion.trim(),
+        correo: form.correo.trim().toLowerCase(),
+        telefono: form.telefono.trim(),
+        direccion: form.direccion.trim(),
         role: form.role
       };
 
       if (editing) {
         await updateProfessional(editing, payload);
-        setStatusMessage({ type: 'success', text: 'Profesional actualizado correctamente.' });
+        
       } else {
         await createProfessional(payload);
-        setStatusMessage({ type: 'success', text: 'Profesional creado correctamente.' });
+        
       }
 
       resetForm();
       setShowForm(false);
-      fetchProfessionals();
+      await fetchProfessionals();
+      setStatusMessage({type:'success',text:editing?'Profesional actualizado correctamente.':'Profesional creado correctamente.'});
       setTimeout(() => setStatusMessage({ type: '', text: '' }), 4000);
     } catch (err) {
       console.error('Error al guardar profesional:', err.response?.data || err.message);
@@ -194,20 +198,30 @@ export default function Professionals() {
       correo: professional.correo || '',
       telefono: professional.telefono || '',
       direccion: professional.direccion || '',
-      role: professional.role || 'medico'
+      role: professional.role || 'kinesiologo'
     });
     setShowForm(true);
   };
 
-  const handleDelete = async (id) => {
-    if (window.confirm('¿Estás seguro?')) {
-      try {
-        await deleteProfessional(id);
-        fetchProfessionals();
-      } catch (err) {
-        console.error('Error al eliminar profesional:', err.response?.data || err.message);
-      }
-    }
+  const handleInvitation = async p => {
+    setBusy(true); setInvitation('');
+    try {
+      const {data}=await issueProfessionalInvitation(p.id);
+      const url=new URL('/register',window.location.origin);
+      url.hash='invitation='+data.token;
+      await fetchProfessionals();
+      setInvitation(url.toString());
+      setStatusMessage({type:'success',text:'Invitación de un solo uso, válida por 24 horas.'});
+    } catch(err) {setStatusMessage({type:'error',text:err.response?.data?.mensaje||'No se pudo crear la invitación.'});}
+    finally {setBusy(false);}
+  };
+  const handleAccess=async p=>{
+    const active=p.accountStatus==='suspended';
+    if(!active&&!window.confirm('¿Suspender acceso? Se cerrarán sus sesiones.'))return;
+    setBusy(true);setInvitation('');
+    try {await changeProfessionalAccess(p.id,active);await fetchProfessionals();setStatusMessage({type:'success',text:active?'Acceso reactivado.':'Acceso suspendido.'});}
+    catch(err){setStatusMessage({type:'error',text:err.response?.data?.mensaje||'No se pudo cambiar el acceso.'});}
+    finally{setBusy(false);}
   };
 
   return (
@@ -241,6 +255,8 @@ export default function Professionals() {
           {statusMessage.text}
         </div>
       )}
+
+      {invitation && <section className="form-container"><label>Enlace privado de incorporación (no se ha enviado)<input readOnly value={invitation} aria-label="Enlace de invitación" onFocus={e=>e.target.select()}/></label><button type="button" onClick={()=>setInvitation('')}>Ocultar enlace</button></section>}
 
       {showForm && (
         <form onSubmit={handleSubmit} className="form-container">
@@ -332,7 +348,7 @@ export default function Professionals() {
             <th>Teléfono</th>
             <th>Dirección</th>
             <th>Categoría</th>
-            <th>Acciones</th>
+            <th>Acceso</th><th>Acciones</th>
           </tr>
         </thead>
         <tbody>
@@ -349,6 +365,7 @@ export default function Professionals() {
               <td>
                 <strong>{rolCategories.find(c => c.value === professional.role)?.label || professional.role}</strong>
               </td>
+              <td>{({active:'Activo',suspended:'Suspendido',invited:'Invitación pendiente',unlinked:'Sin cuenta'})[professional.accountStatus]||'Sin cuenta'}</td>
               <td>
                 <button className="btn-secondary" onClick={() => openProfessionalProfile(professional)}>
                   Perfil
@@ -356,9 +373,7 @@ export default function Professionals() {
                 <button className="btn-primary" onClick={() => handleEdit(professional)}>
                   Editar
                 </button>
-                <button className="btn-danger" onClick={() => handleDelete(professional.id)}>
-                  Eliminar
-                </button>
+                 {professional.userId ? <button disabled={busy} className={professional.accountStatus==='suspended'?'btn-success':'btn-danger'} onClick={()=>handleAccess(professional)}>{professional.accountStatus==='suspended'?'Reactivar acceso':'Suspender acceso'}</button> : <button disabled={busy} className="btn-success" onClick={()=>handleInvitation(professional)}>{professional.accountStatus==='invited'?'Renovar invitación':'Generar invitación'}</button>}
               </td>
             </tr>
           ))}

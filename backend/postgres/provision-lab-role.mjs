@@ -14,7 +14,7 @@ try {
   await c.query('REVOKE CREATE ON SCHEMA public FROM PUBLIC');
   await c.query('REVOKE ALL ON DATABASE kine_lab FROM PUBLIC; GRANT CONNECT ON DATABASE kine_lab TO kine_app; GRANT USAGE ON SCHEMA public TO kine_app');
   await c.query('GRANT SELECT ON schema_versions TO kine_app');
-  await c.query('GRANT SELECT,INSERT,UPDATE ON users,sessions,patients,professionals,appointments,evolutions,payments TO kine_app');
+  await c.query('GRANT SELECT,INSERT,UPDATE ON users,sessions,patients,professionals,appointments,evolutions,payments,reports TO kine_app');
   await c.query('GRANT SELECT,INSERT,DELETE ON assignments TO kine_app');
   await c.query('GRANT INSERT ON audit_events TO kine_app; GRANT USAGE ON SEQUENCE audit_events_id_seq TO kine_app');
   await c.query('COMMIT');

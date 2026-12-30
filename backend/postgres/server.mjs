@@ -8,13 +8,13 @@ const roles=['medico','kinesiologo','enfermera','quiropractico'];
 types.setTypeParser(1082, v => v);
 types.setTypeParser(1083, v => v.slice(0,5));
 const context = new AsyncLocalStorage();
-const names=['firstName','lastName','passwordHash','userId','patientId','professionalId','birthDate','postalCode','createdAt','appointmentDate','appointmentTime','evolutionDate','paymentMethod','paymentDate','patientFirstName','patientName','patientLastName','professionalFirstName','professionalLastName','professionalRole','professionalRut','actorId','entityType','entityId','tokenHash','expiresAt','revokedAt'];
+const names=['firstName','lastName','passwordHash','userId','patientId','professionalId','birthDate','postalCode','createdAt','appointmentDate','appointmentTime','evolutionDate','paymentMethod','paymentDate','patientFirstName','patientName','patientLastName','professionalFirstName','professionalLastName','professionalRole','professionalRut','actorId','entityType','entityId','tokenHash','expiresAt','revokedAt','accountStatus','inviteExpiresAt','reportName','reportType','startDate','endDate','finalizedAt'];
 const keys=Object.fromEntries(names.map(k=>[k.toLowerCase(),k]));
 const mapRow=r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[keys[k]??k,v]));
 export async function openDb(url=process.env.DATABASE_URL,{migrate=true}={}) {
  if(!url) throw Error('DATABASE_URL es obligatorio');
  const db=new Pool({connectionString:url,max:10,connectionTimeoutMillis:5000,statement_timeout:10000});
- try {if(migrate)await db.query(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));else {const result=await db.query('SELECT version FROM schema_versions WHERE version=1');if(result.rowCount!==1)throw Error('Esquema de base de datos no preparado')}return db;}catch(e){await db.end();throw e}
+ try {if(migrate)await db.query(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));else {const result=await db.query('SELECT version FROM schema_versions WHERE version IN (1,2)');if(result.rowCount!==2)throw Error('Esquema de base de datos no preparado')}return db;}catch(e){await db.end();throw e}
 }
 const query=async(db,sql,params)=>{let ix=0;const q=sql.replace(/\?/g,()=>'$'+(++ix)); return (context.getStore()??db).query(q,params)};
 const one=async(db,sql,...params)=>{const r=await query(db,sql,params);return r.rows[0]===undefined?undefined:mapRow(r.rows[0])};
@@ -50,14 +50,18 @@ const admin=(u)=>must(u.role==='admin',403,'Acceso restringido');
 const professionalFor=async(db,u)=>(await one(db,'SELECT id FROM professionals WHERE userId=?',u.id))?.id;
 const assigned=async(db,u,patientId)=>u.role==='admin'||!!(await one(db,'SELECT 1 FROM assignments WHERE patientId=? AND professionalId=?',patientId,await professionalFor(db,u)??''));
 const getPatient=async(db,u,id)=>{const row=await one(db,'SELECT * FROM patients WHERE id=? AND archived=0',id);must(row&&await assigned(db,u,id),404,'Paciente no encontrado');return row};
-const getProfessional=async(db,id)=>{const row=await one(db,'SELECT * FROM professionals WHERE id=?',id);must(row,404,'Profesional no encontrado');return row};
+const getProfessional=async(db,id)=>{const row=await one(db,'SELECT id,userId,firstName,lastName,rut,correo,telefono,direccion,role FROM professionals WHERE id=?',id);must(row,404,'Profesional no encontrado');return row};
 const ensurePair=async(db,u,pid,prid)=>{await getPatient(db,u,pid);await getProfessional(db,prid);must(u.role==='admin'||await professionalFor(db,u)===prid,403,'Profesional no autorizado');must(await one(db,'SELECT 1 FROM assignments WHERE patientId=? AND professionalId=?',pid,prid),409,'Paciente no asignado a ese profesional')};
 const patientRows=async(db,u)=>u.role==='admin'?all(db,'SELECT * FROM patients WHERE archived=0 ORDER BY lastName,firstName'):all(db,'SELECT p.* FROM patients p JOIN assignments a ON a.patientId=p.id WHERE p.archived=0 AND a.professionalId=? ORDER BY p.lastName,p.firstName',await professionalFor(db,u)??'');
-const professionalRows=(db,u)=>u.role==='admin'?all(db,'SELECT * FROM professionals ORDER BY lastName,firstName'):all(db,'SELECT * FROM professionals WHERE userId=?',u.id);
+const professionalRows=(db,u)=>{
+ const sql="SELECT p.id,p.userId,p.firstName,p.lastName,p.rut,p.correo,p.telefono,p.direccion,p.role,CASE WHEN u.active=1 THEN 'active' WHEN u.active=0 THEN 'suspended' WHEN p.inviteExpiresAt>now() THEN 'invited' ELSE 'unlinked' END accountStatus FROM professionals p LEFT JOIN users u ON u.id=p.userId";
+ return u.role==='admin'?all(db,sql+' ORDER BY p.lastName,p.firstName'):all(db,sql+' WHERE p.userId=?',u.id);
+};
 const normalize=(v)=>String(v??'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
-const filter=(rows,q)=>!q?rows:rows.filter(r=>normalize([r.firstName,r.lastName,r.rut].join(' ')).includes(normalize(q)));
+const filter=(rows,q)=>!q?rows:rows.filter(r=>normalize([r.firstName,r.lastName,r.rut,r.correo].join(' ')).includes(normalize(q)));
 const patientValues=(b)=>{const birthDate=date(b.birthDate);must(typeof b.phone==='string'&&/^\d{9}$/.test(b.phone),400,'Teléfono inválido: 9 dígitos');must(birthDate<=new Date().toISOString().slice(0,10),400,'Fecha de nacimiento futura');return {rut:rut(b.rut),firstName:text(b.firstName),lastName:text(b.lastName),birthDate,phone:text(b.phone,30,false),address:text(b.address,300,false),city:text(b.city,100,false),state:text(b.state??b.comuna,100,false),postalCode:text(b.postalCode,20,false)}};
-const professionalValues=(b)=>{must(roles.includes(b.role),400,'Rol profesional inválido');return {firstName:text(b.firstName),lastName:text(b.lastName),rut:rut(b.rut),correo:email(b.correo),telefono:text(b.telefono,30,false),direccion:text(b.direccion,300,false),role:b.role}};
+const professionalValues=(b)=>{must(roles.includes(b.role),400,'Rol profesional inválido');return {firstName:text(b.firstName),lastName:text(b.lastName),rut:rut(b.rut),correo:email(b.correo??b.email),telefono:text(b.telefono??b.phone,30,false),direccion:text(b.direccion??b.address,300,false),role:b.role}};
+const reportValues=b=>{const startDate=date(b.startDate),endDate=date(b.endDate);must(endDate>=startDate,400,'Período inválido');must(['assessment','evolution','discharge'].includes(b.reportType),400,'Tipo de informe inválido');return {reportName:text(b.reportName),reportType:b.reportType,startDate,endDate,description:text(b.description,12000)}};
 const meta={
  appointments:{fields:['appointmentDate','appointmentTime','reason','status'], parse:b=>({appointmentDate:date(b.appointmentDate),appointmentTime:time(b.appointmentTime),reason:text(b.reason,500,false),status:b.status??'scheduled'}),states:['scheduled','completed','cancelled']},
  evolutions:{fields:['evolutionDate','notes','status'],parse:b=>({evolutionDate:date(b.evolutionDate),notes:text(b.notes,10000),status:b.status??'active'}),states:['active','review','completed']},
@@ -89,6 +93,10 @@ export function createServer({db,origin='http://127.0.0.1:3000',secureCookies=tr
     res.setHeader('Set-Cookie',cookie(t,secureCookies));return reply(res,200,{user:safeUser(user)});
 
    }
+   if(resource==='auth'&&id==='accept-invitation'&&method==='POST'){
+    const b=await body(req);must(/^[A-Za-z0-9_-]{43}$/.test(b.token??''),400,'Invitación inválida o vencida');pass(b.password);
+    await transaction(db,async()=>{const pr=await one(db,'SELECT id,firstName,lastName,correo,role FROM professionals WHERE inviteHash=? AND inviteExpiresAt>now() AND userId IS NULL FOR UPDATE',tokenHash(b.token));must(pr,400,'Invitación inválida o vencida');const user=await createUser(db,{firstName:pr.firstName,lastName:pr.lastName,email:pr.correo,password:b.password},pr.role);await run(db,'UPDATE professionals SET userId=?,inviteHash=NULL,inviteExpiresAt=NULL WHERE id=?',user.id,pr.id);await audit(db,user,'accept_invitation','professional',pr.id)});return reply(res,201,{message:'Cuenta activada'});
+   }
    if(resource==='auth'&&id==='register'&&method==='POST')throw err(403,'Registro público deshabilitado; solicite acceso al administrador');
    if(resource==='auth'&&id==='logout'&&method==='POST'){const raw=rawCookie(req);if(raw)await transaction(db,async()=>{const sess=await one(db,'SELECT userId FROM sessions WHERE tokenHash=? AND revokedAt IS NULL FOR UPDATE',tokenHash(raw));if(sess){await run(db,'UPDATE sessions SET revokedAt=now() WHERE tokenHash=?',tokenHash(raw));await audit(db,{id:sess.userId},'logout','session',sess.userId)}});res.setHeader('Set-Cookie',cookie('',secureCookies,0));return reply(res,204,null)}
    const u=await authenticate(req,db);
@@ -105,8 +113,11 @@ export function createServer({db,origin='http://127.0.0.1:3000',secureCookies=tr
     if(method==='GET'&&id&&sub==='patients'){must(u.role==='admin'||await professionalFor(db,u)===id,403,'Acceso restringido');const year=url.searchParams.get('year'),month=url.searchParams.get('month');must(/^\d{4}$/.test(year??'')&&/^(0?[1-9]|1[0-2])$/.test(month??''),400,'Período inválido');const prefix=year+'-'+month.padStart(2,'0')+'-%';await audit(db,u,'read','professional_patients',id);return reply(res,200,await all(db,'SELECT DISTINCT p.* FROM patients p JOIN appointments a ON p.id=a.patientId WHERE p.archived=0 AND a.professionalId=? AND a.appointmentDate::text LIKE ?',id,prefix))}
     admin(u);
     if(method==='POST'&&!id){const v=professionalValues(await body(req)),prid=randomUUID();await transaction(db,async()=>{await run(db,'INSERT INTO professionals(id,firstName,lastName,rut,correo,telefono,direccion,role) VALUES(?,?,?,?,?,?,?,?)',prid,...Object.values(v));await audit(db,u,'create','professional',prid)});return reply(res,201,await getProfessional(db,prid))}
-    if(method==='POST'&&id&&sub==='account'){const b=await body(req);const user=await transaction(db,async()=>{const pr=await one(db,'SELECT * FROM professionals WHERE id=? FOR UPDATE',id);must(pr,404,'Profesional no encontrado');must(!pr.userId,409,'Cuenta ya vinculada');const user=await createUser(db,{firstName:pr.firstName,lastName:pr.lastName,email:pr.correo,password:b.password},pr.role);await run(db,'UPDATE professionals SET userId=? WHERE id=?',user.id,id);await audit(db,u,'provision','professional',id);return user});return reply(res,201,{user})}
-    if(method==='PUT'&&id&&!sub){const old=await getProfessional(db,id),v=professionalValues({...old,...await body(req)});must(v.rut===old.rut&&(!old.userId||(v.role===old.role&&v.correo===old.correo)),409,'Identidad o rol vinculado no modificable');await transaction(db,async()=>{await run(db,'UPDATE professionals SET firstName=?,lastName=?,correo=?,telefono=?,direccion=?,role=? WHERE id=?',v.firstName,v.lastName,v.correo,v.telefono,v.direccion,v.role,id);await audit(db,u,'update','professional',id)});return reply(res,200,await getProfessional(db,id))}
+    if(method==='POST'&&id&&sub==='invitation'){
+      const token=randomBytes(32).toString('base64url');await transaction(db,async()=>{const pr=await one(db,'SELECT id,userId FROM professionals WHERE id=? FOR UPDATE',id);must(pr,404,'Profesional no encontrado');must(!pr.userId,409,'Cuenta ya vinculada');await run(db,"UPDATE professionals SET inviteHash=?,inviteExpiresAt=now()+interval '24 hours' WHERE id=?",tokenHash(token),id);await audit(db,u,'issue_invitation','professional',id)});return reply(res,201,{token,expiresInHours:24});
+    }
+    if(method==='POST'&&id&&sub==='account'){const b=await body(req);const user=await transaction(db,async()=>{const pr=await one(db,'SELECT * FROM professionals WHERE id=? FOR UPDATE',id);must(pr,404,'Profesional no encontrado');must(!pr.userId,409,'Cuenta ya vinculada');const user=await createUser(db,{firstName:pr.firstName,lastName:pr.lastName,email:pr.correo,password:b.password},pr.role);await run(db,'UPDATE professionals SET userId=?,inviteHash=NULL,inviteExpiresAt=NULL WHERE id=?',user.id,id);await audit(db,u,'provision','professional',id);return user});return reply(res,201,{user})}
+    if(method==='PUT'&&id&&!sub){const b=await body(req);await transaction(db,async()=>{const old=await one(db,'SELECT id,userId,firstName,lastName,rut,correo,telefono,direccion,role FROM professionals WHERE id=? FOR UPDATE',id);must(old,404,'Profesional no encontrado');const v=professionalValues({...old,...b});must(v.rut===old.rut&&(!old.userId||(v.role===old.role&&v.correo===old.correo)),409,'Identidad o rol vinculado no modificable');await run(db,'UPDATE professionals SET firstName=?,lastName=?,correo=?,telefono=?,direccion=?,role=?,inviteHash=NULL,inviteExpiresAt=NULL WHERE id=?',v.firstName,v.lastName,v.correo,v.telefono,v.direccion,v.role,id);await audit(db,u,'update','professional',id)});return reply(res,200,await getProfessional(db,id))}
     if(method==='PUT'&&id&&sub==='access'){const b=await body(req);must(typeof b.active==='boolean',400,'active debe ser booleano');await transaction(db,async()=>{const pr=await getProfessional(db,id);must(pr.userId,409,'Cuenta no vinculada');await run(db,'UPDATE users SET active=? WHERE id=?',b.active?1:0,pr.userId);if(!b.active)await run(db,'UPDATE sessions SET revokedAt=now() WHERE userId=? AND revokedAt IS NULL',pr.userId);await audit(db,u,b.active?'activate':'suspend','professional',id)});return reply(res,200,{active:b.active})}
     if(method==='DELETE'&&id&&!sub)throw err(409,'La eliminación de profesionales requiere un flujo de suspensión');
    }
@@ -116,6 +127,18 @@ export function createServer({db,origin='http://127.0.0.1:3000',secureCookies=tr
     admin(u);
     if(method==='POST'&&id==='assign'){const b=await body(req),pid=text(b.patientId,100),prid=text(b.professionalId,100);await getPatient(db,u,pid);await getProfessional(db,prid);await transaction(db,async()=>{await run(db,'INSERT INTO assignments(patientId,professionalId) VALUES(?,?)',pid,prid);await audit(db,u,'assign','patient',pid)});return reply(res,201,{patientId:pid,professionalId:prid})}
     if(method==='DELETE'&&id==='patient'&&sub&&extra==='professional'&&parts[5]){await transaction(db,async()=>{must((await run(db,'DELETE FROM assignments WHERE patientId=? AND professionalId=?',sub,parts[5])).changes===1,404,'Asignación no encontrada');await audit(db,u,'unassign','patient',sub)});return reply(res,204,null)}
+   }
+   if(resource==='reports'){
+    if(method==='GET'&&!id){
+      const data=await recordRows(db,u,'reports',null);await audit(db,u,'read','reports','list');return reply(res,200,data);
+    }
+    if(method==='POST'&&!id){
+      must(u.role==='kinesiologo',403,'Solo el kinesiólogo asignado puede elaborar informes');const b=await body(req),pid=text(b.patientId,100),prid=await professionalFor(db,u);must(prid&&(!b.professionalId||b.professionalId===prid),403,'Profesional no autorizado');const v=reportValues(b),rid=randomUUID();await transaction(db,async()=>{await ensurePair(db,u,pid,prid);await run(db,'INSERT INTO reports(id,patientId,professionalId,reportName,reportType,startDate,endDate,description) VALUES(?,?,?,?,?,?,?,?)',rid,pid,prid,...Object.values(v));await audit(db,u,'create','report',rid)});return reply(res,201,await selectRecord(db,'reports',rid));
+    }
+    if(method==='PUT'&&id&&!sub){
+      must(u.role==='kinesiologo',403,'Solo el kinesiólogo asignado puede modificar informes');const b=await body(req);const result=await transaction(db,async()=>{const old=await selectRecord(db,'reports',id,true);must(old&&old.professionalId===await professionalFor(db,u),404,'Informe no encontrado');await ensurePair(db,u,old.patientId,old.professionalId);must(old.status==='draft',409,'Informe finalizado');must(!b.patientId||b.patientId===old.patientId,409,'Paciente no modificable');must(!b.professionalId||b.professionalId===old.professionalId,409,'Autor no modificable');const v=reportValues({...old,...b});const status=b.status??'draft';must(['draft','final'].includes(status),400,'Estado inválido');await run(db,"UPDATE reports SET reportName=?,reportType=?,startDate=?,endDate=?,description=?,status=?,finalizedAt=CASE WHEN ?='final' THEN now() ELSE NULL END WHERE id=?",...Object.values(v),status,status,id);await audit(db,u,status==='final'?'finalize':'update','report',id);return selectRecord(db,'reports',id)});return reply(res,200,result);
+    }
+    if(method==='DELETE'&&id&&!sub)throw err(409,'Los informes clínicos no se eliminan');
    }
    if(Object.hasOwn(meta,resource)){
     const m=meta[resource];
@@ -127,7 +150,7 @@ export function createServer({db,origin='http://127.0.0.1:3000',secureCookies=tr
       const updated=await transaction(db,async()=>{const old=await selectRecord(db,resource,id,true);must(old,404,'Registro no encontrado');await ensurePair(db,u,old.patientId,old.professionalId);must(!b.patientId||b.patientId===old.patientId,409,'Paciente no modificable');must(!b.professionalId||b.professionalId===old.professionalId,409,'Profesional no modificable');must(!((resource==='payments'||resource==='appointments')&&old.status!=='pending'&&old.status!=='scheduled'),409,'Registro finalizado');const v=m.parse({...old,...b});must(m.states.includes(v.status),400,'Estado inválido');await run(db,'UPDATE '+resource+' SET '+m.fields.map(k=>k+'=?').join(',')+' WHERE id=?',...m.fields.map(k=>v[k]),id);await audit(db,u,'update',resource,id);return await selectRecord(db,resource,id)});return reply(res,200,updated)}
     if(id&&method==='DELETE'&&!sub){const old=await selectRecord(db,resource,id);must(old,404,'Registro no encontrado');await ensurePair(db,u,old.patientId,old.professionalId);throw err(409,'No se eliminan registros clínicos o financieros: se conserva trazabilidad')}
    }
-   if(['reports','configurations','categories','treatments','messages'].includes(resource)||(resource==='appointments'&&sub==='gps'))throw err(501,'Módulo pendiente de implementación en laboratorio');
+   if(['configurations','categories','treatments','messages'].includes(resource)||(resource==='appointments'&&sub==='gps'))throw err(501,'Módulo pendiente de implementación en laboratorio');
    throw err(404,'Ruta no disponible');
   }catch(e){if(e.status)return reply(res,e.status,{mensaje:e.message});if(['23505','23503','23514','40001','40P01'].includes(e.code))return reply(res,409,{mensaje:'Conflicto de integridad de datos'});return reply(res,500,{mensaje:'Error interno; revisar el entorno de pruebas'})}
  });

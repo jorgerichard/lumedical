@@ -55,3 +55,29 @@ CREATE TABLE IF NOT EXISTS audit_events (
 );
 INSERT INTO schema_versions(version) VALUES(1) ON CONFLICT DO NOTHING;
 COMMIT;
+BEGIN;
+ALTER TABLE professionals ADD COLUMN IF NOT EXISTS inviteHash TEXT;
+ALTER TABLE professionals ADD COLUMN IF NOT EXISTS inviteExpiresAt TIMESTAMPTZ;
+CREATE UNIQUE INDEX IF NOT EXISTS professionals_invite_hash ON professionals(inviteHash) WHERE inviteHash IS NOT NULL;
+CREATE TABLE IF NOT EXISTS reports (
+ id TEXT PRIMARY KEY, patientId TEXT NOT NULL, professionalId TEXT NOT NULL,
+ reportName TEXT NOT NULL CHECK(length(reportName) BETWEEN 1 AND 200),
+ reportType TEXT NOT NULL CHECK(reportType IN ('assessment','evolution','discharge')),
+ startDate DATE NOT NULL, endDate DATE NOT NULL CHECK(endDate>=startDate),
+ description TEXT NOT NULL CHECK(length(description) BETWEEN 1 AND 12000),
+ status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','final')),
+ createdAt TIMESTAMPTZ NOT NULL DEFAULT now(), finalizedAt TIMESTAMPTZ,
+ CHECK((status='final')=(finalizedAt IS NOT NULL)),
+ FOREIGN KEY(patientId,professionalId) REFERENCES assignments(patientId,professionalId)
+);
+CREATE INDEX IF NOT EXISTS reports_professional ON reports(professionalId,patientId);
+CREATE OR REPLACE FUNCTION protect_final_report() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF OLD.status='final' THEN RAISE EXCEPTION 'Final report immutable' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS reports_final_guard ON reports;
+CREATE TRIGGER reports_final_guard BEFORE UPDATE ON reports FOR EACH ROW EXECUTE FUNCTION protect_final_report();
+INSERT INTO schema_versions(version) VALUES(2) ON CONFLICT DO NOTHING;
+COMMIT;

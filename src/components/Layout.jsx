@@ -58,7 +58,7 @@ export default function Layout() {
           )}
 
           {/* Reportes y mensajería para admin */}
-          {isAdmin && <NavLink to="/reports" onClick={closeMobileMenu}>Reportes</NavLink>}
+          {(isAdmin || user?.role==='kinesiologo') && <NavLink to="/reports" onClick={closeMobileMenu}>Informes clínicos</NavLink>}
           {isAdmin && <NavLink to="/treatments" onClick={closeMobileMenu}>Tratamientos</NavLink>}
           {isAdmin && <NavLink to="/categories" onClick={closeMobileMenu}>Categorías</NavLink>}
           {(isAdmin || isProfessional) && <NavLink to="/messages" onClick={closeMobileMenu}>Mensajería</NavLink>}

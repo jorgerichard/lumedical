@@ -1,4 +1,4 @@
-"""Real React -> HTTP API -> SQLite lab; all records are synthetic."""
+"""Real React -> HTTP API -> PostgreSQL lab; all records are synthetic."""
 import json,os,time,unittest,urllib.request
 from selenium import webdriver
 from selenium.webdriver.common.by import By
@@ -51,6 +51,42 @@ class Clinical(unittest.TestCase):
         self.wait.until(EC.text_to_be_present_in_element((By.CSS_SELECTOR,'table'),'Paciente QA Selenium'))
         records=call('GET','/patients',token=login_api())
         self.assertEqual(sum(1 for p in records if p['firstName']=='Paciente QA Selenium'),1)
+    def test_clinical_management(self):
+        t=login_api()
+        p=call('POST','/professionals',{'firstName':'QA','lastName':'Invitado','rut':rut(99000012),'correo':'invite-selenium@example.invalid','role':'kinesiologo'},t)
+        patient=call('POST','/patients',{'firstName':'QA','lastName':'Informe','rut':rut(99000013),'birthDate':'1990-01-01','phone':'000000000'},t)
+        call('POST','/patient-professional/assign',{'patientId':patient['id'],'professionalId':p['id']},t)
+        self.login(os.environ['ADMIN_EMAIL'],os.environ['ADMIN_PASSWORD'])
+        self.driver.get(BASE+'/professionals')
+        row=self.wait.until(EC.visibility_of_element_located((By.XPATH,"//tr[contains(.,'invite-selenium@example.invalid')]")))
+        row.find_element(By.XPATH,".//button[contains(.,'Generar invitación')]").click()
+        link=self.select('input[aria-label="Enlace de invitación"]').get_attribute('value')
+        self.assertIn('#invitation=',link)
+        self.driver.get(link)
+        pw=os.environ['CLINICIAN_PASSWORD']
+        self.select('input[aria-label="Nueva contraseña"]').send_keys(pw)
+        self.select('input[aria-label="Repetir contraseña"]').send_keys(pw)
+        self.select('button[type=submit]').click()
+        self.wait.until(EC.text_to_be_present_in_element((By.CSS_SELECTOR,'[role=status]'),'Cuenta activada'))
+        # Log out the previous admin browser session before clinician login.
+        self.driver.get(BASE+'/dashboard')
+        self.wait.until(EC.element_to_be_clickable((By.XPATH,"//button[contains(.,'Cerrar sesión')]"))).click()
+        self.wait.until(EC.url_contains('/login'))
+        self.login('invite-selenium@example.invalid',pw)
+        self.driver.get(BASE+'/reports')
+        self.wait.until(EC.element_to_be_clickable((By.XPATH,"//button[contains(.,'Nuevo informe')]"))).click()
+        Select(self.select('select[name=patientId]')).select_by_value(patient['id'])
+        self.select('input[name=reportName]').send_keys('Informe Selenium QA')
+        for key in ['startDate','endDate']:
+            self.driver.execute_script("Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(arguments[0],'2027-02-10'); arguments[0].dispatchEvent(new Event('input',{bubbles:true})); arguments[0].dispatchEvent(new Event('change',{bubbles:true}));",self.select('input[name='+key+']'))
+        self.select('textarea[name=description]').send_keys('Contenido sintético')
+        self.select('form button[type=submit]').click()
+        self.wait.until(EC.text_to_be_present_in_element((By.CSS_SELECTOR,'[role=status]'),'Borrador guardado'))
+        self.wait.until(EC.element_to_be_clickable((By.XPATH,"//button[contains(.,'Finalizar informe')]"))).click()
+        self.driver.switch_to.alert.accept()
+        self.wait.until(EC.text_to_be_present_in_element((By.CSS_SELECTOR,'[role=status]'),'Informe finalizado'))
+        self.driver.refresh()
+        self.wait.until(EC.text_to_be_present_in_element((By.CSS_SELECTOR,'.card-report'),'Finalizado'))
     def test_professional_role_route(self):
         t=login_api(); p=call('POST','/professionals',{'firstName':'QA','lastName':'Profesional','rut':rut(99000011),'correo':'clin-selenium@example.invalid','role':'kinesiologo'},t)
         pw=os.environ['CLINICIAN_PASSWORD'];call('POST','/professionals/'+p['id']+'/account',{'password':pw},t)

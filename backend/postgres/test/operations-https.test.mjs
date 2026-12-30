@@ -50,12 +50,15 @@ test('HTTPS confiable, mínimo privilegio, aislamiento y registros clínicos sin
   assert.equal((await expect('GET','/evolutions',200,other)).length,0);
   await expect('POST','/payments',201,admin,{patientId:p1.id,professionalId:pr1.id,amount:34900,paymentMethod:'transfer',status:'paid'});
   assert.equal((await expect('GET','/payments',200,other)).length,0);
+  const report=await expect('POST','/reports',201,clin,{patientId:p1.id,reportName:'Informe QA',reportType:'evolution',startDate:'2027-02-10',endDate:'2027-02-10',description:'Contenido ficticio'});
+  await expect('PUT','/reports/'+report.id,200,clin,{status:'final'});
+  assert.equal((await expect('GET','/reports',200,other)).length,0);
   await expect('GET','/patient-professional/professional/'+pr1.id+'/patients',200,clin);
   await expect('GET','/patient-professional/patient/'+p1.id+'/professionals',200,clin);
  });
  await t.test('rol API sin DDL ni modificación/borrado de auditoría',async()=>{
   const deny=q=>assert.rejects(db.query(q),e=>e.code==='42501');
-  await deny('UPDATE audit_events SET action=\'x\' WHERE false');await deny('DELETE FROM audit_events WHERE false');await deny('CREATE TABLE public.forbidden_test (id int)');await deny('DELETE FROM patients WHERE false');
+  await deny('UPDATE audit_events SET action=\'x\' WHERE false');await deny('DELETE FROM audit_events WHERE false');await deny('CREATE TABLE public.forbidden_test (id int)');await deny('DELETE FROM patients WHERE false');await deny('DELETE FROM reports WHERE false');
   assert.equal((await db.query('SELECT count(*)::int n FROM patients')).rows[0].n,2);
  });
  // Intentionally leave synthetic state and active sessions for the restore rehearsal.

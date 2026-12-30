@@ -23,6 +23,7 @@ API.interceptors.response.use(response=>response,error=>{
 export const authLogin = (email, password) => API.post('/auth/login', { email, password });
 export const authRegister = (firstName, lastName, email, password, role) =>
   API.post('/auth/register', { firstName, lastName, email, password, role });
+export const acceptInvitation = (token,password) => API.post('/auth/accept-invitation',{token,password});
 export const getProfile = () => API.get('/auth/profile');
 export const authLogout = () => API.post('/auth/logout', {});
 
@@ -37,6 +38,8 @@ export const searchPatients = (query) => API.get(`/patients/search?query=${encod
 export const getProfessionals = () => API.get('/professionals');
 export const createProfessional = (data) => API.post('/professionals', data);
 export const updateProfessional = (id, data) => API.put(`/professionals/${id}`, data);
+export const issueProfessionalInvitation = id => API.post(`/professionals/${id}/invitation`,{});
+export const changeProfessionalAccess = (id,active) => API.put(`/professionals/${id}/access`,{active});
 export const deleteProfessional = (id) => API.delete(`/professionals/${id}`);
 export const searchProfessionals = (query) => API.get(`/professionals/search?query=${encodeURIComponent(query)}`);
 export const getProfessionalPatients = (id, year, month) => API.get(`/professionals/${id}/patients?year=${year}&month=${month}`);
@@ -60,6 +63,7 @@ export const getPaymentsByPatient = (patientId) => API.get(`/payments/patient/${
 // Reports
 export const getReports = () => API.get('/reports');
 export const createReport = (data) => API.post('/reports', data);
+export const updateReport = (id,data) => API.put(`/reports/${id}`,data);
 export const deleteReport = (id) => API.delete(`/reports/${id}`);
 
 // Configuration

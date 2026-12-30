@@ -1,7 +1,7 @@
-name: Kine Total - secure operations laboratory
+name: Kine Total - clinical management laboratory
 on:
   push:
-    branches: [feature/kine-total-secure-operations]
+    branches: [feature/kine-total-clinical-management]
   workflow_dispatch:
 permissions:
   contents: read

@@ -17,3 +17,23 @@ Evolución del backend SQLite aprobado. Esta rama prepara un **nuevo esquema Pos
 
 ## Pendientes antes de uso real
 Auditoría formal de amenazas y privacidad, HTTPS/DB TLS, backup cifrado y restauración independiente, revocación ante cambio de contraseña/MFA, rate limiting distribuido, política de retención y acceso a fichas, separación de entornos y autorización operativa; migración de datos mediante proceso revisado con respaldo; duraciones y superposición completa de citas; interfaz de administración de cuentas; módulos secundarios. Herramientas frontend migradas de CRA a Vite/Vitest y dependencias directas actualizadas; ejecutar npm audit y pruebas completas. No se autoriza producción.
+
+### Gestión clínica (migración 2)
+
+La rama de laboratorio agrega invitaciones de 24 horas con token aleatorio de
+256 bits, almacenado únicamente como SHA-256. El administrador genera o renueva
+un enlace privado (fragmento de URL, no enviado por el sistema), y el profesional
+elige su propia contraseña. Renovar o editar una ficha invalida el enlace anterior;
+aceptar vincula la cuenta al rol y correo previamente definidos y consume el token.
+La suspensión revoca sesiones y la reactivación exige un nuevo inicio de sesión.
+El endpoint histórico de provisión directa se conserva para fixtures de laboratorio;
+no es parte de la interfaz de incorporación.
+
+El kinesiólogo asignado redacta, edita y finaliza informes de evaluación, evolución
+y alta. El administrador puede consultarlos, pero no alterar su autoría clínica.
+El cierre es transaccional y la base impide modificar informes finalizados; no se
+eliminan registros clínicos. Las fechas, autor, asignación y lecturas se auditan
+sin incluir contenido clínico en el log. La restauración incluye informes.
+La migración se ejecuta con el propietario durante mantenimiento; el runtime
+requiere ambas versiones del esquema y necesita las nuevas concesiones de informes.
+No representa certificación clínica ni autorización para usar datos reales.
