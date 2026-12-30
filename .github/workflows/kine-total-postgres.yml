@@ -1,7 +1,7 @@
-name: Kine Total - integrated care laboratory
+name: Kine Total - private demo and security laboratory
 on:
   push:
-    branches: [feature/kine-total-care-flow]
+    branches: [feature/kine-total-private-demo]
   workflow_dispatch:
 permissions:
   contents: read
@@ -204,3 +204,15 @@ jobs:
           if bash ops/restore-lab.sh "$certdir/backup.enc" kine_restore_rehearsal; then echo 'Overwrite restore target not allowed'; exit 1; fi
           if bash ops/restore-lab.sh "$certdir/backup.enc" kine_lab; then echo 'Overwriting source not allowed'; exit 1; fi
           echo 'Secure operations rehearsal PASS'
+  private-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Launch and verify isolated private demo using real PostgreSQL
+        run: DEMO_CHECK_ONLY=1 bash ops/start-private-demo.sh

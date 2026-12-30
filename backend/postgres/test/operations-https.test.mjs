@@ -34,7 +34,7 @@ test('HTTPS confiable, mínimo privilegio, aislamiento y registros clínicos sin
   const p=async(n,email)=>expect('POST','/professionals',201,admin,{firstName:'QA',lastName:'Profesional',rut:rut(n),correo:email,role:'kinesiologo'});
   pr1=await p(99000201,'qa-a@example.invalid');pr2=await p(99000202,'qa-b@example.invalid');
   const pw1=pass(),pw2=pass();
-  await expect('POST','/professionals/'+pr1.id+'/account',201,admin,{password:pw1});await expect('POST','/professionals/'+pr2.id+'/account',201,admin,{password:pw2});
+  const i1=await expect('POST','/professionals/'+pr1.id+'/invitation',201,admin,{});const i2=await expect('POST','/professionals/'+pr2.id+'/invitation',201,admin,{});await expect('POST','/auth/accept-invitation',201,null,{token:i1.token,password:pw1});await expect('POST','/auth/accept-invitation',201,null,{token:i2.token,password:pw2});
   clin=await expect('POST','/auth/login',200,null,{email:'qa-a@example.invalid',password:pw1});other=await expect('POST','/auth/login',200,null,{email:'qa-b@example.invalid',password:pw2});
   const pat=n=>expect('POST','/patients',201,admin,{rut:rut(n),firstName:'QA',lastName:'Ficticio',birthDate:'1990-01-01',phone:'000000000',state:'Puente Alto'});
   p1=await pat(99000203);p2=await pat(99000204);
@@ -56,6 +56,29 @@ test('HTTPS confiable, mínimo privilegio, aislamiento y registros clínicos sin
   assert.equal((await expect('GET','/reports',200,other)).length,0);
   await expect('GET','/patient-professional/professional/'+pr1.id+'/patients',200,clin);
   await expect('GET','/patient-professional/patient/'+p1.id+'/professionals',200,clin);
+ });
+ await t.test('superficie estricta, cuentas privadas y control de intentos',async()=>{
+  await expect('POST','/professionals/'+pr1.id+'/account',403,admin,{password:pass()});
+  await expect('POST','/evolutions',409,clin,{patientId:p1.id,professionalId:pr1.id,notes:'QA'});
+  await expect('POST','/payments',409,admin,{patientId:p1.id,professionalId:pr1.id,amount:1});
+  await expect('POST','/auth/login/extra',404,null,{email:'qa-a@example.invalid',password:'incorrecta'});
+  const invalid=await fetch(api+'/patients',{method:'POST',headers:{Origin:base,'X-Kine-Request':'1','Content-Type':'application/json-invalid',Cookie:admin},body:'{}'});assert.equal(invalid.status,415);
+  const large=await fetch(api+'/patients',{method:'POST',headers:{Origin:base,'X-Kine-Request':'1','Content-Type':'application/json',Cookie:admin},body:JSON.stringify({x:'x'.repeat(66000)})});assert.equal(large.status,413);
+  for(let n=0;n<8;n++)await expect('POST','/auth/login',401,null,{email:'attempts@example.invalid',password:'fake-pass'});
+  await expect('POST','/auth/login',429,null,{email:'attempts@example.invalid',password:'fake-pass'});
+  assert.equal((await expect('GET','/auth/profile',200,clin)).user.passwordHash,undefined);
+ });
+ await t.test('revocación concurrente impide una escritura que estaba esperando',async()=>{
+  const profile=await expect('GET','/auth/profile',200,clin),id=profile.user.id;
+  const lock=await db.connect();let pending;try{
+   await lock.query('BEGIN');await lock.query('SELECT id FROM users WHERE id=$1 FOR UPDATE',[id]);
+   pending=req('POST','/appointments',clin,{patientId:p1.id,professionalId:pr1.id,appointmentDate:'2027-03-01',appointmentTime:'09:00',durationMinutes:30,reason:'QA revoked'});
+   let blocked=false;for(let n=0;n<40;n++){await lock.query('SELECT pg_stat_clear_snapshot()');const x=await lock.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND wait_event_type='Lock' AND query LIKE 'SELECT u.id FROM users u JOIN sessions s%'");if(x.rows[0].n){blocked=true;break}await new Promise(r=>setTimeout(r,50))}
+   assert.ok(blocked,'La prueba debe alcanzar la espera del bloqueo de usuario');await lock.query('UPDATE users SET active=0 WHERE id=$1',[id]);await lock.query('UPDATE sessions SET revokedAt=now() WHERE userId=$1 AND revokedAt IS NULL',[id]);await lock.query('COMMIT');
+   assert.equal((await pending).code,401);
+   assert.equal((await db.query("SELECT count(*)::int n FROM appointments WHERE reason='QA revoked'")).rows[0].n,0);
+  }finally{await lock.query('ROLLBACK').catch(()=>{});lock.release();if(pending)await pending.catch(()=>{})}
+  await expect('PUT','/professionals/'+pr1.id+'/access',200,admin,{active:true});await expect('GET','/patients',401,clin);
  });
  await t.test('rol API sin DDL ni modificación/borrado de auditoría',async()=>{
   const deny=q=>assert.rejects(db.query(q),e=>e.code==='42501');

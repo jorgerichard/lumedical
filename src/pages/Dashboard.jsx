@@ -36,9 +36,9 @@ export default function Dashboard() {
 
       const today = new Date();
       const startOfWeek = new Date(today);
-      startOfWeek.setDate(today.getDate() - today.getDay());
+      startOfWeek.setDate(today.getDate() - (today.getDay()+6)%7);
       const endOfWeek = new Date(startOfWeek);
-      endOfWeek.setDate(startOfWeek.getDate() + 6);
+      endOfWeek.setTime(startOfWeek.getTime());endOfWeek.setDate(startOfWeek.getDate() + 6);
 
       const parseLocalDate = (dateStr) => {
         if (!dateStr) return null;
@@ -69,7 +69,8 @@ export default function Dashboard() {
 
       const incomeMonth = payments.reduce((sum, payment) => {
         if (!payment.paymentDate) return sum;
-        const date = new Date(payment.paymentDate);
+        if(payment.status!=='paid')return sum;
+        const date = parseLocalDate(payment.paymentDate);
         if (
           date.getFullYear() === today.getFullYear() &&
           date.getMonth() === today.getMonth()

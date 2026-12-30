@@ -127,7 +127,7 @@ class Clinical(unittest.TestCase):
 
     def test_professional_role_route(self):
         t=login_api(); p=call('POST','/professionals',{'firstName':'QA','lastName':'Profesional','rut':rut(99000011),'correo':'clin-selenium@example.invalid','role':'kinesiologo'},t)
-        pw=os.environ['CLINICIAN_PASSWORD'];call('POST','/professionals/'+p['id']+'/account',{'password':pw},t)
+        pw=os.environ['CLINICIAN_PASSWORD'];invite=call('POST','/professionals/'+p['id']+'/invitation',{},t);call('POST','/auth/accept-invitation',{'token':invite['token'],'password':pw})
         self.login('clin-selenium@example.invalid',pw)
         self.driver.get(BASE+'/professionals');self.wait.until(EC.url_contains('/dashboard'))
         new_token=call('POST','/auth/login',{'email':'clin-selenium@example.invalid','password':pw})['session']

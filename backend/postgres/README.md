@@ -79,3 +79,24 @@ Los listados de evolución, tratamientos y pagos muestran los registros
 integrados e históricos sin inferir vínculos. La API previa para registros
 sin vínculo sigue disponible por compatibilidad de laboratorio; la interfaz
 dirige las nuevas operaciones por la ficha integrada. Sin datos reales.
+
+### Demo privada y revisión de seguridad
+Ver [revisión](../../ops/SECURITY-REVIEW.md). En el runtime estricto la provisión
+directa de cuenta y altas sin cita (evolución, pago) están bloqueadas; las pruebas
+históricas habilitan fixtures explícitos únicamente al instanciar el servidor.
+La transacción de escritura revalida la sesión y serializa con suspensión.
+Los límites de intentos son locales al proceso, no una solución distribuida.
+La demo usa PostgreSQL independiente, loopback HTTPS y datos exclusivamente ficticios.
+`qa/seed_private_demo.mjs` requiere entorno demo con admin ficticio
+admin-demo@example.invalid, variables DEMO_ADMIN_PASSWORD y DEMO_CLINICIAN_PASSWORD
+generadas localmente, y el certificado de laboratorio explícitamente confiado.
+No copiar secretos al repositorio ni publicar la demo.
+
+Para levantar una demostración reproducible desde Linux/WSL con Docker Compose,
+Node 24 y OpenSSL: `bash ops/start-private-demo.sh` desde el repositorio.
+Crea un proyecto Docker distinto, PostgreSQL solo en 127.0.0.1:55432,
+credenciales aleatorias ignoradas por Git, certificado local HTTPS y dos
+pacientes ficticios. La consola indica dónde consultar las credenciales.
+No existe acceso desde el teléfono ni otros equipos; no abrir puertos ni
+publicar el certificado. La tarea de CI usa `DEMO_CHECK_ONLY=1`: verifica
+la API y el PDF y detiene los procesos; no deja un servidor público.

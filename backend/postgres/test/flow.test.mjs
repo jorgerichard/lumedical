@@ -16,7 +16,7 @@ test('Flujo clínico persistente sobre DB relacional real',async t=>{
  const adminPassword=password(),clinPassword=password(),otherPassword=password();
  const adminEmail='admin@example.invalid';
  await createUser(db,{firstName:'QA',lastName:'Admin',email:adminEmail,password:adminPassword});
- async function start(){server=createServer({db,secureCookies:false});await new Promise(r=>server.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+server.address().port+'/api'}
+ async function start(){server=createServer({db,secureCookies:false,allowLegacyFixtures:true});await new Promise(r=>server.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+server.address().port+'/api'}
  async function stop(){await new Promise(r=>server.close(r))}
  async function req(method,path,session=null,body,origin='http://127.0.0.1:3000',csrf=true){const headers={'Content-Type':'application/json',Origin:origin};if(csrf)headers['X-Kine-Request']='1';if(session)headers.Cookie=session;const r=await fetch(base+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)});return {status:r.status,data:r.status===204?null:await r.json(),cookie:r.headers.get('set-cookie')}}
  async function expect(method,path,status,token,body){const r=await req(method,path,token,body);assert.equal(r.status,status,JSON.stringify({method,path,response:r.data}));if(path==='/auth/login'&&status===200){assert.equal(r.data.token,undefined);assert.match(r.cookie,/HttpOnly/);assert.match(r.cookie,/SameSite=Strict/);return {...r.data,session:r.cookie.split(';')[0]}}return r.data}
