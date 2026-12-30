@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {decodeTotpSecret,totpCode} from '../backend/postgres/admin-totp.mjs';
 const {KINE_TEST_HOST:host,KINE_TEST_TRANSPORT:base,KINE_ADMIN_EMAIL:email,KINE_ADMIN_PASSWORD:password,KINE_ADMIN_TOTP_SECRET:secret}=process.env;
 const origin='https://'+host;
-const req=async(method,path,body,cookie)=>{const r=await fetch(base+path,{method,headers:{Host:host,'X-Forwarded-Proto':'https',Origin:origin,'Content-Type':'application/json','X-Kine-Request':'1',...(cookie?{Cookie:cookie}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=r.headers.get('content-type')?.includes('application/json')?await r.json():await r.text();return {status:r.status,data,cookie:r.headers.get('set-cookie')?.split(';')[0]};};
+const req=async(method,path,body,cookie)=>{const r=await fetch(base+path,{method,headers:{Host:host,'X-Forwarded-Proto':'https',Origin:origin,'Content-Type':'application/json','X-Kine-Request':'1',...(cookie?{Cookie:cookie}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=r.status===204?null:r.headers.get('content-type')?.includes('application/json')?await r.json():await r.text();return {status:r.status,data,cookie:r.headers.get('set-cookie')?.split(';')[0]};};
 assert.equal((await req('GET','/api/health')).status,200);
 const html=await req('GET','/');const script=html.data.match(/src="([^"]+\.js)"/)?.[1];assert.ok(script);assert.ok((await req('GET',script)).data.includes('Incorporación de profesionales'));
 assert.equal((await req('POST','/api/auth/login',{email,password})).status,401);
