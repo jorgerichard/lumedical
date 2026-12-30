@@ -45,10 +45,10 @@ test('HTTPS confiable, mínimo privilegio, aislamiento y registros clínicos sin
   assert.deepEqual((await expect('GET','/patients',200,clin)).map(x=>x.id),[p1.id]);
   assert.deepEqual((await expect('GET','/patients',200,other)).map(x=>x.id),[p2.id]);
   const b={patientId:p1.id,professionalId:pr1.id,appointmentDate:'2027-02-10',appointmentTime:'10:00',reason:'QA',status:'scheduled'};
-  await expect('POST','/appointments',201,clin,b);await expect('POST','/appointments',404,other,b);
-  await expect('POST','/evolutions',201,clin,{patientId:p1.id,professionalId:pr1.id,evolutionDate:'2027-02-10',notes:'QA sintético',status:'active'});
+  const appointment=await expect('POST','/appointments',201,clin,b);await expect('POST','/appointments',404,other,b);
+  await expect('POST','/appointments/'+appointment.id+'/care',201,clin,{notes:'QA sintético',treatmentPerformed:'Tratamiento ficticio',followupPlan:'Seguimiento QA'});
   assert.equal((await expect('GET','/evolutions',200,other)).length,0);
-  await expect('POST','/payments',201,admin,{patientId:p1.id,professionalId:pr1.id,amount:34900,paymentMethod:'transfer',status:'paid'});
+  const linked=await expect('POST','/appointments/'+appointment.id+'/payment',201,admin,{amount:34900,paymentMethod:'transfer'});await expect('PUT','/payments/'+linked.payment.id,200,admin,{status:'paid'});
   assert.equal((await expect('GET','/payments',200,other)).length,0);
   const report=await expect('POST','/reports',201,clin,{patientId:p1.id,reportName:'Informe QA',reportType:'evolution',startDate:'2027-02-10',endDate:'2027-02-10',description:'Contenido ficticio'});
   await expect('PUT','/reports/'+report.id,200,clin,{status:'final'});

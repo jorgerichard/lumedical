@@ -105,3 +105,56 @@ FROM patients p, professionals pr WHERE r.status='final' AND r.reportSnapshot IS
 CREATE TRIGGER reports_final_guard BEFORE UPDATE ON reports FOR EACH ROW EXECUTE FUNCTION protect_final_report();
 INSERT INTO schema_versions(version) VALUES(3) ON CONFLICT DO NOTHING;
 COMMIT;
+BEGIN;
+-- Historical unlinked records remain intact; only new integrated records acquire the relationship.
+CREATE UNIQUE INDEX IF NOT EXISTS appointments_identity ON appointments(id,patientId,professionalId);
+ALTER TABLE evolutions ADD COLUMN IF NOT EXISTS appointmentId TEXT;
+ALTER TABLE evolutions ADD COLUMN IF NOT EXISTS treatmentPerformed TEXT;
+ALTER TABLE evolutions ADD COLUMN IF NOT EXISTS followupPlan TEXT;
+ALTER TABLE evolutions ADD COLUMN IF NOT EXISTS recordedAt TIMESTAMPTZ;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS appointmentId TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS evolutions_one_care ON evolutions(appointmentId) WHERE appointmentId IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS payments_one_care ON payments(appointmentId) WHERE appointmentId IS NOT NULL;
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='evolutions_appointment_identity' AND conrelid='evolutions'::regclass) THEN
+  ALTER TABLE evolutions ADD CONSTRAINT evolutions_appointment_identity FOREIGN KEY(appointmentId,patientId,professionalId) REFERENCES appointments(id,patientId,professionalId);
+  ALTER TABLE evolutions ADD CONSTRAINT evolutions_linked_complete CHECK(appointmentId IS NULL OR (status='completed' AND treatmentPerformed IS NOT NULL AND length(trim(treatmentPerformed))>0 AND recordedAt IS NOT NULL));
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='payments_appointment_identity' AND conrelid='payments'::regclass) THEN
+  ALTER TABLE payments ADD CONSTRAINT payments_appointment_identity FOREIGN KEY(appointmentId,patientId,professionalId) REFERENCES appointments(id,patientId,professionalId);
+ END IF;
+END $$;
+CREATE OR REPLACE FUNCTION protect_linked_evolution() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF OLD.appointmentId IS NOT NULL THEN RAISE EXCEPTION 'Linked evolution immutable' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS evolution_linked_guard ON evolutions;
+CREATE TRIGGER evolution_linked_guard BEFORE UPDATE ON evolutions FOR EACH ROW EXECUTE FUNCTION protect_linked_evolution();
+CREATE OR REPLACE FUNCTION protect_linked_payment() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF TG_OP='UPDATE' AND OLD.appointmentId IS NOT NULL AND (OLD.appointmentId IS DISTINCT FROM NEW.appointmentId OR OLD.status<>'pending') THEN
+  RAISE EXCEPTION 'Linked payment immutable' USING ERRCODE='23514';
+ END IF;
+ IF NEW.appointmentId IS NOT NULL AND NOT EXISTS(SELECT 1 FROM appointments a JOIN evolutions e ON e.appointmentId=a.id WHERE a.id=NEW.appointmentId AND a.status='completed') THEN
+  RAISE EXCEPTION 'Payment requires completed and documented care' USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS payment_linked_guard ON payments;
+CREATE TRIGGER payment_linked_guard BEFORE INSERT OR UPDATE ON payments FOR EACH ROW EXECUTE FUNCTION protect_linked_payment();
+CREATE OR REPLACE FUNCTION protect_care_completion() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF OLD.status<>'scheduled' THEN RAISE EXCEPTION 'Closed appointment immutable' USING ERRCODE='23514'; END IF;
+ IF NEW.status='completed' AND NOT EXISTS(SELECT 1 FROM evolutions WHERE appointmentId=NEW.id AND status='completed') THEN
+  RAISE EXCEPTION 'Clinical documentation required' USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END;
+$$;
+DROP TRIGGER IF EXISTS appointment_care_guard ON appointments;
+CREATE TRIGGER appointment_care_guard BEFORE UPDATE ON appointments FOR EACH ROW EXECUTE FUNCTION protect_care_completion();
+INSERT INTO schema_versions(version) VALUES(4) ON CONFLICT DO NOTHING;
+COMMIT;

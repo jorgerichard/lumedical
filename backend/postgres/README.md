@@ -58,3 +58,24 @@ descarga en auditoría. Los caracteres sin glifo se representan de forma
 explícita por su código Unicode. No contiene firma electrónica avanzada.
 Los módulos de GPS geolocalización y otros módulos pendientes no se
 simulan como funcionalidades operativas.
+
+### Flujo integrado (migración 4)
+
+Las citas agendadas se completan desde su ficha: el profesional asignado
+consigna evolución, tratamiento realizado y seguimiento en un registro final,
+en la misma transacción que cierra la cita. Citas canceladas no admiten
+registros; las completadas históricas sin ficha pueden documentarse después
+por su autor asignado. Un reintento idéntico devuelve el mismo registro;
+uno diferente se rechaza. FK compuesta preserva paciente/profesional y una
+restricción única previene duplicados. La migración no inventa vínculos de
+evoluciones ni pagos anteriores.
+
+El administrador registra un pago pendiente solo después de la documentación
+clínica y el cierre; luego confirma manualmente la recepción o cancela el
+registro. El monto es entero CLP, no hay pasarela de pago, cargo, boleta
+tributaria ni conciliación bancaria. Un solo registro por atención; pagos
+parciales, devoluciones y rectificaciones clínicas son mejoras pendientes.
+Los listados de evolución, tratamientos y pagos muestran los registros
+integrados e históricos sin inferir vínculos. La API previa para registros
+sin vínculo sigue disponible por compatibilidad de laboratorio; la interfaz
+dirige las nuevas operaciones por la ficha integrada. Sin datos reales.

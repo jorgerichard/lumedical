@@ -34,7 +34,7 @@ test('Flujo clínico persistente sobre DB relacional real',async t=>{
  await t.test('cita clínica y colisión de horario',async()=>{const payload={patientId:patient.id,professionalId:prof.id,appointmentDate:'2027-02-03',appointmentTime:'10:00',reason:'QA',status:'scheduled'};appointment=await expect('POST','/appointments',201,clin,payload);await expect('POST','/appointments',409,clin,payload);await expect('POST','/appointments',404,otherToken,payload);await expect('POST','/appointments',400,clin,{...payload,appointmentDate:'2027-02-30'});await expect('POST','/appointments',403,clin,{...payload,professionalId:other.id});assert.equal((await expect('GET','/appointments',200,otherToken)).length,0)});
  await t.test('evolución clínica propia, no visible a terceros',async()=>{evolution=await expect('POST','/evolutions',201,clin,{patientId:patient.id,professionalId:prof.id,evolutionDate:'2027-02-03',notes:'Evolución ficticia',status:'active'});assert.equal((await expect('GET','/evolutions',200,otherToken)).length,0);await expect('PUT','/evolutions/'+evolution.id,404,otherToken,{notes:'Cambio ajeno'});await expect('DELETE','/evolutions/'+evolution.id,409,clin)});
  await t.test('pago CLP exacto, restricciones de rol y registro final',async()=>{const payload={patientId:patient.id,professionalId:prof.id,amount:'30000',paymentMethod:'transfer',status:'pending'};await expect('POST','/payments',403,clin,payload);await expect('POST','/payments',400,a,{...payload,amount:'1.5'});payment=await expect('POST','/payments',201,a,payload);assert.equal(payment.amount,30000);payment=await expect('PUT','/payments/'+payment.id,200,a,{status:'paid'});await expect('PUT','/payments/'+payment.id,409,a,{amount:1});await expect('DELETE','/payments/'+payment.id,409,a);assert.equal((await expect('GET','/payments',200,otherToken)).length,0)});
- await t.test('cierre de cita y trazabilidad no destructiva',async()=>{await expect('DELETE','/patients/'+patient.id,409,a);await expect('PUT','/appointments/'+appointment.id,200,clin,{status:'completed'});await expect('PUT','/appointments/'+appointment.id,409,clin,{status:'scheduled'});await expect('DELETE','/appointments/'+appointment.id,409,a);assert.ok((await db.query('SELECT count(*)::int n FROM audit_events')).rows[0].n>=9)});
+ await t.test('cierre de cita y trazabilidad no destructiva',async()=>{await expect('DELETE','/patients/'+patient.id,409,a);await expect('PUT','/appointments/'+appointment.id,409,clin,{status:'completed'});await expect('POST','/appointments/'+appointment.id+'/care',201,clin,{notes:'Evolución vinculada QA',treatmentPerformed:'Tratamiento ficticio',followupPlan:'Seguimiento ficticio'});await expect('PUT','/appointments/'+appointment.id,409,clin,{status:'scheduled'});await expect('DELETE','/appointments/'+appointment.id,409,a);assert.ok((await db.query('SELECT count(*)::int n FROM audit_events')).rows[0].n>=9)});
  await t.test('invitación individual, rotación, consumo único y sin secretos en listado',async()=>{
  const p=await expect('POST','/professionals',201,a,professional(99000008,'invite@example.invalid'));
  await expect('POST','/professionals/'+p.id+'/invitation',403,clin,{});
@@ -59,7 +59,7 @@ test('Flujo clínico persistente sobre DB relacional real',async t=>{
  await expect('PUT','/reports/'+report.id,409,clin,{description:'Cambio'});await expect('DELETE','/reports/'+report.id,409,clin);
  assert.equal((await expect('GET','/reports',200,a))[0].status,'final');assert.ok((await db.query("SELECT count(*)::int n FROM audit_events WHERE entitytype='report' AND action='finalize'")).rows[0].n===1);
  });
- await t.test('reinicio y conservación de datos y relaciones',async()=>{await stop();await db.end();db=await openDb(dbUrl);await start();const rows=await expect('GET','/patients',200,a);assert.equal(rows.length,2);assert.equal((await expect('GET','/appointments',200,clin))[0].status,'completed');assert.equal((await expect('GET','/evolutions',200,clin))[0].id,evolution.id);assert.equal((await expect('GET','/payments',200,a))[0].amount,30000);assert.equal((await expect('GET','/reports',200,clin))[0].status,'final');assert.equal((await db.query('SELECT count(*)::int n FROM appointments a LEFT JOIN assignments x ON x.patientid=a.patientid AND x.professionalid=a.professionalid WHERE x.patientid IS NULL')).rows[0].n,0)});
+ await t.test('reinicio y conservación de datos y relaciones',async()=>{await stop();await db.end();db=await openDb(dbUrl);await start();const rows=await expect('GET','/patients',200,a);assert.equal(rows.length,2);assert.equal((await expect('GET','/appointments',200,clin))[0].status,'completed');assert.ok((await expect('GET','/evolutions',200,clin)).some(x=>x.id===evolution.id));assert.equal((await expect('GET','/appointments/'+appointment.id+'/care',200,clin)).clinical.appointmentId,appointment.id);assert.equal((await expect('GET','/payments',200,a))[0].amount,30000);assert.equal((await expect('GET','/reports',200,clin))[0].status,'final');assert.equal((await db.query('SELECT count(*)::int n FROM appointments a LEFT JOIN assignments x ON x.patientid=a.patientid AND x.professionalid=a.professionalid WHERE x.patientid IS NULL')).rows[0].n,0)});
  await t.test('concurrencia: un RUT, una cita y un pago final',async()=>{
  const [c1,c2]=await Promise.all([req('POST','/patients',a,pat(99000006)),req('POST','/patients',a,pat(99000006))]);assert.deepEqual([c1.status,c2.status].sort(),[201,409]);
  const b={patientId:patient.id,professionalId:prof.id,appointmentDate:'2027-02-03',appointmentTime:'11:00',reason:'QA',status:'scheduled'};
@@ -89,6 +89,31 @@ test('Flujo clínico persistente sobre DB relacional real',async t=>{
  const aPdf=Buffer.from(await res.arrayBuffer()),adminPdf=Buffer.from(await (await download(a)).arrayBuffer());assert.equal(aPdf.subarray(0,4).toString(),'%PDF');assert.ok(aPdf.equals(adminPdf));
  const dir=mkdtempSync(join(tmpdir(),'kine-pdf-'));try{const file=join(dir,'report.pdf');writeFileSync(file,aPdf);const extracted=execFileSync('pdftotext',[file,'-'],{encoding:'utf8'});assert.match(extracted,/KINE TOTAL/);assert.match(extracted,/Revisión ficticia/);assert.match(extracted,/Informe de evolución/);assert.match(extracted,/Página 1 de 1/)}finally{rmSync(dir,{recursive:true,force:true})}
  assert.equal((await db.query("SELECT count(*)::int n FROM audit_events WHERE action='download_pdf' AND entityid=$1",[report.id])).rows[0].n,2);
+ });
+ await t.test('circuito integrado: cierre atómico, autor, paciente y tratamiento inmutable',async()=>{
+ const ap=await expect('POST','/appointments',201,a,{patientId:patient.id,professionalId:prof.id,appointmentDate:'2027-02-06',appointmentTime:'09:00',durationMinutes:45,reason:'QA integración'});
+ const path='/appointments/'+ap.id+'/care',payPath='/appointments/'+ap.id+'/payment';
+ const b={notes:'Registro ficticio',treatmentPerformed:'Tratamiento ficticio',followupPlan:'Plan ficticio'};
+ await expect('POST',payPath,409,a,{amount:34900,paymentMethod:'transfer'});
+ await expect('POST',path,403,a,b);await expect('POST',path,404,otherToken,b);
+ await expect('POST',path,400,clin,{...b,treatmentPerformed:''});
+ await expect('POST',path,409,clin,{...b,patientId:patient2.id});
+ assert.equal((await expect('GET',path,200,clin)).clinical,null);
+ const pair=await Promise.all([req('POST',path,clin,b),req('POST',path,clin,b)]);assert.deepEqual(pair.map(x=>x.status).sort(),[200,201]);assert.equal(pair[0].data.clinical.id,pair[1].data.clinical.id);
+ const e=pair[0].data.clinical;assert.equal(e.appointmentId,ap.id);assert.equal(e.evolutionDate,ap.appointmentDate);assert.equal(e.treatmentPerformed,b.treatmentPerformed);
+ await expect('POST',path,409,clin,{...b,notes:'Cambio'});await expect('PUT','/evolutions/'+e.id,409,clin,{notes:'Cambio'});
+ assert.equal((await expect('GET',path,200,clin)).appointment.status,'completed');
+ await expect('GET',path,404,otherToken);await expect('POST',payPath,403,clin,{amount:34900,paymentMethod:'transfer'});
+ const pay={amount:34900,paymentMethod:'transfer',description:'Prueba interna'};
+ await expect('POST',payPath,400,a,{...pay,status:'paid'});
+ const pp=await Promise.all([req('POST',payPath,a,pay),req('POST',payPath,a,pay)]);assert.deepEqual(pp.map(x=>x.status).sort(),[200,201]);assert.equal(pp[0].data.payment.id,pp[1].data.payment.id);
+ const payment=pp[0].data.payment;assert.equal(payment.appointmentId,ap.id);assert.equal(payment.amount,34900);
+ await expect('POST',payPath,409,a,{...pay,amount:1});
+ const rs=await Promise.all([req('PUT','/payments/'+payment.id,a,{status:'paid'}),req('PUT','/payments/'+payment.id,a,{status:'paid'})]);assert.deepEqual(rs.map(x=>x.status).sort(),[200,409]);
+ await expect('PUT','/payments/'+payment.id,409,a,{amount:1});assert.equal((await expect('GET',path,200,a)).payment.amount,34900);
+ assert.equal((await expect('GET',path,200,clin)).payment,undefined);
+ assert.equal((await db.query('SELECT count(*)::int n FROM evolutions WHERE appointmentid=$1',[ap.id])).rows[0].n,1);
+ assert.equal((await db.query('SELECT count(*)::int n FROM payments WHERE appointmentid=$1',[ap.id])).rows[0].n,1);
  });
  await t.test('suspensión, reactivación y cierre revocan sesiones',async()=>{
  await expect('PUT','/professionals/'+prof.id+'/access',200,a,{active:false});await expect('GET','/patients',401,clin);await expect('POST','/auth/login',401,null,{email:'clin@example.invalid',password:clinPassword});

@@ -25,4 +25,6 @@ echo 'sessions: all restored sessions revoked; source sessions unchanged'
 [[ "$(sql "$target" "SELECT count(*) FROM reports WHERE status='final'")" == "1" ]]
 [[ "$(sql "$target" 'SELECT sum(amount) FROM payments')" == "34900" ]]
 [[ "$(sql "$target" "SELECT count(*) FROM pg_constraint WHERE contype='f' AND NOT convalidated")" == "0" ]]
+[[ "$(sql "$target" "SELECT count(*) FROM appointments a JOIN evolutions e ON e.appointmentid=a.id JOIN payments p ON p.appointmentid=a.id WHERE a.status='completed' AND e.status='completed' AND p.status='paid' AND p.amount=34900")" == "1" ]]
+echo 'Linked care and exact payment verified'
 echo 'Restored synthetic clinical flow, exact payment, relational constraints verified'

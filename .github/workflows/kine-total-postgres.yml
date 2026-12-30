@@ -1,7 +1,7 @@
-name: Kine Total - agenda and clinical PDF laboratory
+name: Kine Total - integrated care laboratory
 on:
   push:
-    branches: [feature/kine-total-agenda-pdf]
+    branches: [feature/kine-total-care-flow]
   workflow_dispatch:
 permissions:
   contents: read

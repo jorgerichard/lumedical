@@ -46,6 +46,9 @@ export const getProfessionalPatients = (id, year, month) => API.get(`/profession
 export const getAssignedPatientsByProfessional = (professionalId) => API.get(`/patient-professional/professional/${professionalId}/patients`);
 
 // Appointments
+export const getAppointmentCare = id => API.get(`/appointments/${id}/care`);
+export const documentAppointment = (id,data) => API.post(`/appointments/${id}/care`,data);
+export const registerAppointmentPayment = (id,data) => API.post(`/appointments/${id}/payment`,data);
 export const getAppointments = () => API.get('/appointments');
 export const createAppointment = (data) => API.post('/appointments', data);
 export const updateAppointment = (id, data) => API.put(`/appointments/${id}`, data);
