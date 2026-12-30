@@ -1,0 +1,17 @@
+# Kine Total — operación segura de laboratorio
+
+Esta etapa agrega una entrada HTTPS local (TLS 1.2+, cookie Secure/HttpOnly/SameSite, HSTS, CSP y otras cabeceras), un usuario PostgreSQL de aplicación con permisos mínimos, mayor trazabilidad de consultas y un procedimiento de respaldo/recuperación autenticado. **No se despliega ni se conectan pacientes reales.**
+
+## HTTPS y privilegios
+1. Compile el frontend con `VITE_API_URL=/api npm run build`. La interfaz y API se sirven desde el mismo origen HTTPS.
+2. En una BD PostgreSQL de laboratorio nueva (`kine_lab`), use el rol propietario `kine_admin` para `backend/postgres/bootstrap.mjs` (variables de admin personal) y `provision-lab-role.mjs` (clave aleatoria hex de 64 caracteres en APP_DB_PASSWORD). El rol runtime `kine_app` no puede crear tablas, eliminar pacientes ni alterar/borrar eventos de auditoría. El esquema se prepara con el propietario, no con el runtime.
+3. Use `DATABASE_URL` del rol runtime y `TLS_CERT_FILE` / `TLS_KEY_FILE` de un certificado de laboratorio confiable en el cliente. Inicie `node backend/postgres/https-server.mjs`. Solo escucha en 127.0.0.1:8443 y el API no expone el puerto 3002. No desactive la validación de certificados. La CI usa certificado efímero confiado explícitamente y datos ficticios.
+4. Para una instalación real, definir dominio/HTTPS con CA pública, proxy y red privada, TLS de PostgreSQL, alta disponibilidad, secretos gestionados, protección de registros y revisión clínica/legal. La política de permisos deshabilita GPS, cámara y micrófono mientras no exista un módulo aprobado.
+
+## Respaldo y restauración
+- Los scripts requieren el nombre/ID del contenedor PostgreSQL **aislado de laboratorio** (`PG_CONTAINER`) y clave `BACKUP_KEY` hex de 64 caracteres generada independientemente del acceso a la BD. Guardar clave en almacén de secretos separado de los backups; no en Git, ni en archivos de backup ni chat.
+- `bash ops/backup-lab.sh /ruta/privada/kine-2026-12-30.enc` usa pg_dump consistente en formato custom, cifrado streaming AES-256-GCM (IV aleatorio + tag autenticado). No conserva dump plano; publica backup solo tras éxito de pg_dump y cifrado. No sobrescribe.
+- `bash ops/restore-lab.sh /ruta/privada/kine-2026-12-30.enc kine_restore_rehearsal` verifica el cifrado antes de abrir nueva BD; rechaza nombres no permitidos o BD existente. Restaura en transacción (sin --clean ni borrado), revoca todas las sesiones restauradas, no conmuta a producción. El dump descifrado temporal tiene permisos restrictivos y se retira al terminar. Una interrupción abrupta del host requiere verificar/eliminar directorios de trabajo temporales protegidos.
+- `bash ops/check-restoration.sh kine_restore_rehearsal` compara contenido y relaciones de un escenario sintético mediante huellas, sin imprimir fichas; verifica pago exacto y sesiones revocadas. No usar estas aserciones de semillas sobre producción.
+- La restauración conserva datos y trazabilidad; requiere reprovisionar los permisos runtime en la nueva BD tras revisión, antes de activar una aplicación restaurada. Nunca automatizar el cambio de BD frente a un fallo.
+- Próximos controles: backups periódicos a almacenamiento cifrado separado con retención y comprobaciones; recuperación a punto en el tiempo (WAL), rotación de claves, prueba de recuperación regional, RPO/RTO acordados, auditoría completa de privacidad, MFA y verificación formal de seguridad. No se afirma cumplimiento normativo ni seguridad total.

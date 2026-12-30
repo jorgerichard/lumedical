@@ -1,7 +1,7 @@
-name: Kine Total - hardened frontend and PostgreSQL
+name: Kine Total - secure operations laboratory
 on:
   push:
-    branches: [feature/kine-total-frontend-security]
+    branches: [feature/kine-total-secure-operations]
   workflow_dispatch:
 permissions:
   contents: read
@@ -140,3 +140,65 @@ jobs:
           assert errors==0
           PY
           done
+  operations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: kine_admin
+          POSTGRES_PASSWORD: fixture-ci-operations-only
+          POSTGRES_DB: kine_lab
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U kine_admin -d kine_lab"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://kine_admin:fixture-ci-operations-only@127.0.0.1:5432/kine_lab
+      PG_CONTAINER: ${{ job.services.postgres.id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build with same-origin HTTPS API and test backup encryption
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          VITE_API_URL=/api npm run build
+          (cd backend/postgres && npm ci --ignore-scripts --no-audit --no-fund)
+          node --test ops/backup-crypto.test.mjs
+      - name: HTTPS, least privilege, encrypted backup, independent restore
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export ADMIN_FIRST_NAME=QA ADMIN_LAST_NAME=Ficticio ADMIN_EMAIL=admin@example.invalid
+          export ADMIN_PASSWORD="$(openssl rand -hex 24)" APP_DB_PASSWORD="$(openssl rand -hex 32)" BACKUP_KEY="$(openssl rand -hex 32)"
+          echo "::add-mask::$ADMIN_PASSWORD"
+          echo "::add-mask::$APP_DB_PASSWORD"
+          echo "::add-mask::$BACKUP_KEY"
+          export APP_TEST_DATABASE_URL="postgresql://kine_app:$APP_DB_PASSWORD@127.0.0.1:5432/kine_lab"
+          node backend/postgres/bootstrap.mjs
+          node backend/postgres/provision-lab-role.mjs
+          certdir="$(mktemp -d)"
+          trap 'rm -rf "$certdir"; if [ -n "${SERVER_PID:-}" ]; then kill "$SERVER_PID" 2>/dev/null || true; fi' EXIT
+          export TLS_CERT_FILE="$certdir/server.crt" TLS_KEY_FILE="$certdir/server.key"
+          openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 1 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' -keyout "$TLS_KEY_FILE" -out "$TLS_CERT_FILE" >/dev/null 2>&1
+          export NODE_EXTRA_CA_CERTS="$TLS_CERT_FILE" FRONTEND_BUILD_DIR="$PWD/build"
+          DATABASE_URL="$APP_TEST_DATABASE_URL" node backend/postgres/https-server.mjs > "$RUNNER_TEMP/kine-https.log" 2>&1 &
+          SERVER_PID=$!
+          for n in $(seq 1 30); do curl -fsS --cacert "$TLS_CERT_FILE" https://127.0.0.1:8443/api/health >/dev/null && break; sleep 1; done
+          curl --fail --silent --show-error --cacert "$TLS_CERT_FILE" https://127.0.0.1:8443/api/health >/dev/null
+          node --test backend/postgres/test/operations-https.test.mjs
+          bash ops/backup-lab.sh "$certdir/backup.enc"
+          test -s "$certdir/backup.enc"
+          test "$(stat -c %a "$certdir/backup.enc")" = 600
+          if bash ops/backup-lab.sh "$certdir/backup.enc"; then echo 'Overwriting backup not allowed'; exit 1; fi
+          bash ops/restore-lab.sh "$certdir/backup.enc" kine_restore_rehearsal
+          bash ops/check-restoration.sh kine_restore_rehearsal
+          if bash ops/restore-lab.sh "$certdir/backup.enc" kine_restore_rehearsal; then echo 'Overwrite restore target not allowed'; exit 1; fi
+          if bash ops/restore-lab.sh "$certdir/backup.enc" kine_lab; then echo 'Overwriting source not allowed'; exit 1; fi
+          echo 'Secure operations rehearsal PASS'

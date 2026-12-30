@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { Pool } from 'pg';
+const base='https://127.0.0.1:8443',api=base+'/api';
+const pass=()=>randomBytes(24).toString('base64url');
+function rut(n){const x=String(n);let sum=0,m=2;for(let i=x.length-1;i>=0;i--){sum+=Number(x[i])*m;m=m===7?2:m+1}const dv=11-sum%11;return x+'-'+(dv===11?'0':dv===10?'K':dv)}
+async function req(method,path,session,body,origin=base,csrf=true){
+ const headers={'Content-Type':'application/json',Origin:origin};
+ if(csrf)headers['X-Kine-Request']='1';if(session)headers.Cookie=session;
+ const r=await fetch(api+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),redirect:'manual'});
+ return {code:r.status,body:r.status===204?null:await r.json(),headers:r.headers}
+}
+async function expect(method,path,code,session,body){
+ const r=await req(method,path,session,body);assert.equal(r.code,code,`${method} ${path}`);
+ if(path==='/auth/login'&&code===200){
+  assert.equal(r.body.token,undefined);const c=r.headers.get('set-cookie');assert.match(c,/; Secure/);assert.match(c,/; HttpOnly/);assert.match(c,/SameSite=Strict/);return c.split(';')[0]
+ }
+ return r.body;
+}
+test('HTTPS confiable, mínimo privilegio, aislamiento y registros clínicos sintéticos',async t=>{
+ let admin,clin,other,p1,p2,pr1,pr2;
+ const db=new Pool({connectionString:process.env.APP_TEST_DATABASE_URL});t.after(()=>db.end());
+ await t.test('certificado validado por cliente; política web y sin API HTTP',async()=>{
+  const page=await fetch(base+'/login');assert.equal(page.status,200);assert.match(await page.text(),/Kine Total/);
+  assert.match(page.headers.get('strict-transport-security'),/max-age=/);
+  assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+  assert.equal(page.headers.get('cache-control'),'no-store');
+  assert.equal((await req('GET','/health')).code,200);
+  await assert.rejects(fetch('http://127.0.0.1:3002/api/health'));
+ });
+ await t.test('sesión segura y CSRF',async()=>{await expect('GET','/patients',401);admin=await expect('POST','/auth/login',200,null,{email:process.env.ADMIN_EMAIL,password:process.env.ADMIN_PASSWORD});assert.equal((await req('POST','/patients',admin,{},'https://wrong.example.invalid')).code,403);assert.equal((await req('POST','/patients',admin,{},base,false)).code,403)});
+ await t.test('crear profesionales, asignaciones y pacientes sintéticos',async()=>{
+  const p=async(n,email)=>expect('POST','/professionals',201,admin,{firstName:'QA',lastName:'Profesional',rut:rut(n),correo:email,role:'kinesiologo'});
+  pr1=await p(99000201,'qa-a@example.invalid');pr2=await p(99000202,'qa-b@example.invalid');
+  const pw1=pass(),pw2=pass();
+  await expect('POST','/professionals/'+pr1.id+'/account',201,admin,{password:pw1});await expect('POST','/professionals/'+pr2.id+'/account',201,admin,{password:pw2});
+  clin=await expect('POST','/auth/login',200,null,{email:'qa-a@example.invalid',password:pw1});other=await expect('POST','/auth/login',200,null,{email:'qa-b@example.invalid',password:pw2});
+  const pat=n=>expect('POST','/patients',201,admin,{rut:rut(n),firstName:'QA',lastName:'Ficticio',birthDate:'1990-01-01',phone:'000000000',state:'Puente Alto'});
+  p1=await pat(99000203);p2=await pat(99000204);
+  await expect('POST','/patient-professional/assign',201,admin,{patientId:p1.id,professionalId:pr1.id});
+  await expect('POST','/patient-professional/assign',201,admin,{patientId:p2.id,professionalId:pr2.id});
+ });
+ await t.test('cada profesional ve solo sus fichas, agenda y evolución',async()=>{
+  assert.deepEqual((await expect('GET','/patients',200,clin)).map(x=>x.id),[p1.id]);
+  assert.deepEqual((await expect('GET','/patients',200,other)).map(x=>x.id),[p2.id]);
+  const b={patientId:p1.id,professionalId:pr1.id,appointmentDate:'2027-02-10',appointmentTime:'10:00',reason:'QA',status:'scheduled'};
+  await expect('POST','/appointments',201,clin,b);await expect('POST','/appointments',404,other,b);
+  await expect('POST','/evolutions',201,clin,{patientId:p1.id,professionalId:pr1.id,evolutionDate:'2027-02-10',notes:'QA sintético',status:'active'});
+  assert.equal((await expect('GET','/evolutions',200,other)).length,0);
+  await expect('POST','/payments',201,admin,{patientId:p1.id,professionalId:pr1.id,amount:34900,paymentMethod:'transfer',status:'paid'});
+  assert.equal((await expect('GET','/payments',200,other)).length,0);
+  await expect('GET','/patient-professional/professional/'+pr1.id+'/patients',200,clin);
+  await expect('GET','/patient-professional/patient/'+p1.id+'/professionals',200,clin);
+ });
+ await t.test('rol API sin DDL ni modificación/borrado de auditoría',async()=>{
+  const deny=q=>assert.rejects(db.query(q),e=>e.code==='42501');
+  await deny('UPDATE audit_events SET action=\'x\' WHERE false');await deny('DELETE FROM audit_events WHERE false');await deny('CREATE TABLE public.forbidden_test (id int)');await deny('DELETE FROM patients WHERE false');
+  assert.equal((await db.query('SELECT count(*)::int n FROM patients')).rows[0].n,2);
+ });
+ // Intentionally leave synthetic state and active sessions for the restore rehearsal.
+});
