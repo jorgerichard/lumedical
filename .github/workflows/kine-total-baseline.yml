@@ -40,11 +40,17 @@ jobs:
         working-directory: clean
         run: |
           test -f build/index.html
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq jmeter
+          curl -fsSL --retry 2 https://downloads.apache.org/jmeter/binaries/apache-jmeter-5.6.3.tgz.sha512 -o /tmp/jmeter.sha512
+          curl -fsSL --retry 2 https://dlcdn.apache.org/jmeter/binaries/apache-jmeter-5.6.3.tgz -o /tmp/apache-jmeter-5.6.3.tgz
+          python - <<'PY'
+          import hashlib,re,pathlib
+          expected=re.search(r'[0-9a-fA-F]{128}',pathlib.Path('/tmp/jmeter.sha512').read_text()).group().lower()
+          assert hashlib.sha512(pathlib.Path('/tmp/apache-jmeter-5.6.3.tgz').read_bytes()).hexdigest()==expected
+          PY
+          tar -xzf /tmp/apache-jmeter-5.6.3.tgz -C /tmp
           python qa/serve_lab.py >/tmp/kineqa-jmeter.log 2>&1 &
           for n in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/login >/dev/null && break; sleep 1; done
-          jmeter -n -t qa/frontend-smoke.jmx -l /tmp/kinetotal.jtl -j /tmp/kinetotal-jmeter.log
+          /tmp/apache-jmeter-5.6.3/bin/jmeter -Jjmeter.save.saveservice.output_format=csv -n -t qa/frontend-smoke.jmx -l /tmp/kinetotal.jtl -j /tmp/kinetotal-jmeter.log
           python - <<'PY'
           import csv, statistics, math
           with open('/tmp/kinetotal.jtl') as f: rows=list(csv.DictReader(f))
