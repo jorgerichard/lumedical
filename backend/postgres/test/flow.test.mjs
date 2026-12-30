@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {execFileSync} from 'node:child_process';
 import { createServer,createUser,openDb } from '../server.mjs';
 const password=()=>randomBytes(24).toString('base64url');
 const validRut=n=>{const x=String(n);let sum=0,m=2;for(let i=x.length-1;i>=0;i--){sum+=Number(x[i])*m;m=m===7?2:m+1}const dv=11-sum%11;return x+'-'+(dv===11?'0':dv===10?'K':dv)};
@@ -48,7 +52,7 @@ test('Flujo clínico persistente sobre DB relacional real',async t=>{
  await t.test('informes: autor asignado, fechas, aislamiento, cierre concurrente y auditoría',async()=>{
  const b={patientId:patient.id,reportName:'QA informe',reportType:'evolution',startDate:'2027-02-03',endDate:'2027-02-05',description:'Texto clínico ficticio'};
  await expect('POST','/reports',403,a,b);await expect('POST','/reports',404,otherToken,b);await expect('POST','/reports',400,clin,{...b,endDate:'2027-02-01'});
- report=await expect('POST','/reports',201,clin,b);assert.equal(report.status,'draft');assert.equal(report.professionalId,prof.id);
+ report=await expect('POST','/reports',201,clin,b);await expect('GET','/reports/'+report.id+'/pdf',409,clin);assert.equal(report.status,'draft');assert.equal(report.professionalId,prof.id);
  assert.equal((await expect('GET','/reports',200,otherToken)).length,0);await expect('PUT','/reports/'+report.id,404,otherToken,{description:'No autorizado'});
  await expect('PUT','/reports/'+report.id,403,a,{status:'final'});await expect('PUT','/reports/'+report.id,200,clin,{description:'Revisión ficticia'});
  const results=await Promise.all([req('PUT','/reports/'+report.id,clin,{status:'final'}),req('PUT','/reports/'+report.id,clin,{status:'final'})]);assert.deepEqual(results.map(x=>x.status).sort(),[200,409]);
@@ -62,6 +66,29 @@ test('Flujo clínico persistente sobre DB relacional real',async t=>{
  const pair=await Promise.all([req('POST','/appointments',clin,b),req('POST','/appointments',clin,b)]);assert.deepEqual(pair.map(x=>x.status).sort(),[201,409]);
  const pending=await expect('POST','/payments',201,a,{patientId:patient.id,professionalId:prof.id,amount:34900,paymentMethod:'cash',status:'pending'});
  const pay=await Promise.all([req('PUT','/payments/'+pending.id,a,{status:'paid'}),req('PUT','/payments/'+pending.id,a,{status:'paid'})]);assert.deepEqual(pay.map(x=>x.status).sort(),[200,409]);
+ });
+ await t.test('agenda: solapamientos de paciente y profesional, duración y reprogramación',async()=>{
+ const make=(pid,prid,time,durationMinutes=60)=>({patientId:pid,professionalId:prid,appointmentDate:'2027-02-04',appointmentTime:time,durationMinutes,reason:'Agenda QA'});
+ await expect('POST','/appointments',400,a,{...make(patient.id,prof.id,'23:30'),durationMinutes:60});
+ await expect('POST','/appointments',400,a,{...make(patient.id,prof.id,'10:00'),status:'completed'});
+ const slot=await expect('POST','/appointments',201,a,make(patient.id,prof.id,'10:00',90));
+ await expect('POST','/appointments',409,a,make(patient2.id,prof.id,'11:00'));
+ await expect('POST','/appointments',409,a,make(patient.id,other.id,'10:30'));
+ const adjacent=await expect('POST','/appointments',201,a,make(patient.id,prof.id,'11:30',30));
+ await expect('PUT','/appointments/'+adjacent.id,409,a,{appointmentTime:'11:15'});
+ await expect('PUT','/appointments/'+adjacent.id,200,a,{appointmentTime:'12:00'});
+ await expect('PUT','/appointments/'+slot.id,409,clin,{status:'completed',appointmentTime:'10:30'});
+ await expect('PUT','/appointments/'+slot.id,200,clin,{status:'cancelled'});
+ await expect('POST','/appointments',201,a,make(patient.id,prof.id,'10:30',30));
+ await expect('PUT','/appointments/'+slot.id,409,a,{status:'scheduled'});
+ });
+ await t.test('PDF final: permisos, texto legible, bytes estables y registro de descarga',async()=>{
+ const download=token=>fetch(base+'/reports/'+report.id+'/pdf',{headers:token?{Cookie:token}:{}});
+ assert.equal((await download(null)).status,401);assert.equal((await download(otherToken)).status,404);
+ const res=await download(clin);assert.equal(res.status,200);assert.equal(res.headers.get('content-type'),'application/pdf');assert.equal(res.headers.get('cache-control'),'no-store');assert.match(res.headers.get('content-disposition'),/^attachment;/);
+ const aPdf=Buffer.from(await res.arrayBuffer()),adminPdf=Buffer.from(await (await download(a)).arrayBuffer());assert.equal(aPdf.subarray(0,4).toString(),'%PDF');assert.ok(aPdf.equals(adminPdf));
+ const dir=mkdtempSync(join(tmpdir(),'kine-pdf-'));try{const file=join(dir,'report.pdf');writeFileSync(file,aPdf);const extracted=execFileSync('pdftotext',[file,'-'],{encoding:'utf8'});assert.match(extracted,/KINE TOTAL/);assert.match(extracted,/Revisión ficticia/);assert.match(extracted,/Informe de evolución/);assert.match(extracted,/Página 1 de 1/)}finally{rmSync(dir,{recursive:true,force:true})}
+ assert.equal((await db.query("SELECT count(*)::int n FROM audit_events WHERE action='download_pdf' AND entityid=$1",[report.id])).rows[0].n,2);
  });
  await t.test('suspensión, reactivación y cierre revocan sesiones',async()=>{
  await expect('PUT','/professionals/'+prof.id+'/access',200,a,{active:false});await expect('GET','/patients',401,clin);await expect('POST','/auth/login',401,null,{email:'clin@example.invalid',password:clinPassword});

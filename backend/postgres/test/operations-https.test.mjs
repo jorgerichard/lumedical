@@ -52,6 +52,7 @@ test('HTTPS confiable, mínimo privilegio, aislamiento y registros clínicos sin
   assert.equal((await expect('GET','/payments',200,other)).length,0);
   const report=await expect('POST','/reports',201,clin,{patientId:p1.id,reportName:'Informe QA',reportType:'evolution',startDate:'2027-02-10',endDate:'2027-02-10',description:'Contenido ficticio'});
   await expect('PUT','/reports/'+report.id,200,clin,{status:'final'});
+  const pdf=await fetch(api+'/reports/'+report.id+'/pdf',{headers:{Cookie:clin}});assert.equal(pdf.status,200);assert.equal(pdf.headers.get('content-type'),'application/pdf');assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0,4).toString(),'%PDF');
   assert.equal((await expect('GET','/reports',200,other)).length,0);
   await expect('GET','/patient-professional/professional/'+pr1.id+'/patients',200,clin);
   await expect('GET','/patient-professional/patient/'+p1.id+'/professionals',200,clin);

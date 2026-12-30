@@ -81,3 +81,27 @@ DROP TRIGGER IF EXISTS reports_final_guard ON reports;
 CREATE TRIGGER reports_final_guard BEFORE UPDATE ON reports FOR EACH ROW EXECUTE FUNCTION protect_final_report();
 INSERT INTO schema_versions(version) VALUES(2) ON CONFLICT DO NOTHING;
 COMMIT;
+BEGIN;
+-- Clinical lab assumes one-hour slots for legacy synthetic appointments.
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS durationMinutes INTEGER NOT NULL DEFAULT 60 CHECK(durationMinutes BETWEEN 15 AND 180 AND durationMinutes%15=0);
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='appointments_professional_overlap' AND conrelid='appointments'::regclass) THEN
+  ALTER TABLE appointments ADD CONSTRAINT appointments_professional_overlap EXCLUDE USING gist
+    (professionalId WITH =, tsrange(appointmentDate+appointmentTime, appointmentDate+appointmentTime+durationMinutes*interval '1 minute','[)') WITH &&) WHERE (status<>'cancelled');
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='appointments_patient_overlap' AND conrelid='appointments'::regclass) THEN
+  ALTER TABLE appointments ADD CONSTRAINT appointments_patient_overlap EXCLUDE USING gist
+    (patientId WITH =, tsrange(appointmentDate+appointmentTime, appointmentDate+appointmentTime+durationMinutes*interval '1 minute','[)') WITH &&) WHERE (status<>'cancelled');
+ END IF;
+ IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='appointments_same_day' AND conrelid='appointments'::regclass) THEN
+  ALTER TABLE appointments ADD CONSTRAINT appointments_same_day CHECK(appointmentDate+appointmentTime+durationMinutes*interval '1 minute'<=appointmentDate+interval '1 day');
+ END IF;
+END $$;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS reportSnapshot JSONB;
+DROP TRIGGER IF EXISTS reports_final_guard ON reports;
+UPDATE reports r SET reportSnapshot=jsonb_build_object('patient',p.firstName||' '||p.lastName,'professional',pr.firstName||' '||pr.lastName,'professionalRut',pr.rut)
+FROM patients p, professionals pr WHERE r.status='final' AND r.reportSnapshot IS NULL AND p.id=r.patientId AND pr.id=r.professionalId;
+CREATE TRIGGER reports_final_guard BEFORE UPDATE ON reports FOR EACH ROW EXECUTE FUNCTION protect_final_report();
+INSERT INTO schema_versions(version) VALUES(3) ON CONFLICT DO NOTHING;
+COMMIT;

@@ -37,3 +37,24 @@ sin incluir contenido clínico en el log. La restauración incluye informes.
 La migración se ejecuta con el propietario durante mantenimiento; el runtime
 requiere ambas versiones del esquema y necesita las nuevas concesiones de informes.
 No representa certificación clínica ni autorización para usar datos reales.
+
+### Agenda y exportación (migración 3)
+
+Agenda de día y semana (lunes a domingo, horario civil de Chile); duración
+15 a 180 minutos, reprogramación, cancelación y cierre no destructivo.
+PostgreSQL 16 usa restricciones de exclusión GiST (extensión btree_gist) para
+evitar solapamientos de paciente o profesional incluso en concurrencia.
+La migración asigna 60 minutos a las citas históricas del laboratorio; si
+hay solapamientos se detiene sin borrar datos. Antes de migrar datos reales
+se debe inventariar duración histórica y resolver conflictos con el equipo.
+El usuario de ejecución no crea extensiones ni tablas.
+
+Solo informes finalizados se exportan por HTTP autenticado, no se publican
+archivos ni se envían a destinatarios. La autoría y el nombre del paciente
+se congelan al finalizar; registros antiguos se completan con los datos
+vigentes en el momento de migración. El PDF se genera en memoria con PDFKit
+y fuente DejaVu, conserva texto castellano, pagina contenido y registra la
+descarga en auditoría. Los caracteres sin glifo se representan de forma
+explícita por su código Unicode. No contiene firma electrónica avanzada.
+Los módulos de GPS geolocalización y otros módulos pendientes no se
+simulan como funcionalidades operativas.

@@ -63,6 +63,7 @@ export const getPaymentsByPatient = (patientId) => API.get(`/payments/patient/${
 // Reports
 export const getReports = () => API.get('/reports');
 export const createReport = (data) => API.post('/reports', data);
+export const downloadReportPdf = id => API.get(`/reports/${id}/pdf`,{responseType:'blob'});
 export const updateReport = (id,data) => API.put(`/reports/${id}`,data);
 export const deleteReport = (id) => API.delete(`/reports/${id}`);
 

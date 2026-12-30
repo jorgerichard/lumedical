@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {getReports,createReport,updateReport,getPatients,getProfile} from '../services/api';
+import {getReports,createReport,updateReport,downloadReportPdf,getPatients,getProfile} from '../services/api';
 import './Pages.css';
 const empty={patientId:'',reportName:'',reportType:'evolution',startDate:'',endDate:'',description:''};
 const kinds={assessment:'Evaluación inicial',evolution:'Informe de evolución',discharge:'Informe de alta'};
@@ -10,6 +10,7 @@ export default function Reports(){
  const change=e=>setForm({...form,[e.target.name]:e.target.value});
  const submit=async e=>{e.preventDefault();setBusy(true);try{if(id)await updateReport(id,form);else await createReport(form);setForm(null);setId(null);await load();setMsg('Borrador guardado.');}catch(e){setMsg(e.response?.data?.mensaje||'No se pudo guardar el informe.')}finally{setBusy(false)}};
  const finalize=async r=>{if(!window.confirm('¿Finalizar el informe? Después no se podrá editar ni eliminar.'))return;setBusy(true);try{await updateReport(r.id,{status:'final'});await load();setMsg('Informe finalizado.');}catch(e){setMsg(e.response?.data?.mensaje||'No se pudo finalizar.')}finally{setBusy(false)}};
+ const download=async r=>{setBusy(true);try{const res=await downloadReportPdf(r.id);if(res.data.type!=='application/pdf')throw Error('Documento inválido');const url=URL.createObjectURL(res.data);const link=document.createElement('a');link.href=url;link.download='informe-kine-total-'+r.id+'.pdf';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);setMsg('Informe PDF descargado.');}catch(e){setMsg('No se pudo descargar el informe PDF.')}finally{setBusy(false)}};
  return <div className="page"><h2>Informes clínicos</h2>
  <p>{role==='admin'?'Consulta de informes del equipo. La autoría clínica corresponde al kinesiólogo asignado.':'Registra la evaluación, evolución o alta de tus pacientes asignados.'}</p>
  {msg&&<p className="status-message" role="status">{msg}</p>}
@@ -25,6 +26,7 @@ export default function Reports(){
  <div className="cards-container">{reports.map(r=><article key={r.id} className="card-report">
  <h3>{r.reportName}</h3><p>{kinds[r.reportType]} · {r.status==='final'?'Finalizado':'Borrador'}</p><p>Paciente: {r.patientFirstName} {r.patientLastName}</p><p>Autor: {r.professionalFirstName} {r.professionalLastName}</p><p>Período: {r.startDate} al {r.endDate}</p>
  <details><summary>Ver contenido clínico</summary><p style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{r.description}</p></details>
+ {r.status==='final'&&<button disabled={busy} onClick={()=>download(r)}>Descargar PDF</button>}
  {role==='kinesiologo'&&r.status==='draft'&&!form&&<><button disabled={busy} onClick={()=>{setId(r.id);setForm(Object.fromEntries(Object.keys(empty).map(k=>[k,r[k]])))}}>Editar borrador</button><button disabled={busy} onClick={()=>finalize(r)}>Finalizar informe</button></>}
  </article>)}</div></div>
 }

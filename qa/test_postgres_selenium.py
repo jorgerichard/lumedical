@@ -1,5 +1,5 @@
 """Real React -> HTTP API -> PostgreSQL lab; all records are synthetic."""
-import json,os,time,unittest,urllib.request
+import json,os,time,unittest,urllib.request,tempfile,pathlib
 from selenium import webdriver
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait,Select
@@ -23,7 +23,9 @@ def login_api():
     return call('POST','/auth/login',{'email':os.environ['ADMIN_EMAIL'],'password':os.environ['ADMIN_PASSWORD']})['session']
 class Clinical(unittest.TestCase):
     def setUp(self):
+        self.downloads=tempfile.TemporaryDirectory();self.addCleanup(self.downloads.cleanup)
         options=webdriver.ChromeOptions()
+        options.add_experimental_option('prefs',{'download.default_directory':self.downloads.name,'download.prompt_for_download':False,'plugins.always_open_pdf_externally':True})
         options.add_argument('--headless=new');options.add_argument('--window-size=1280,900');options.add_argument('--disable-dev-shm-usage')
         self.driver=webdriver.Chrome(options=options);self.wait=WebDriverWait(self.driver,20)
     def tearDown(self):self.driver.quit()
@@ -87,6 +89,24 @@ class Clinical(unittest.TestCase):
         self.wait.until(EC.text_to_be_present_in_element((By.CSS_SELECTOR,'[role=status]'),'Informe finalizado'))
         self.driver.refresh()
         self.wait.until(EC.text_to_be_present_in_element((By.CSS_SELECTOR,'.card-report'),'Finalizado'))
+        self.wait.until(EC.element_to_be_clickable((By.XPATH,"//button[contains(.,'Descargar PDF')]"))).click()
+        self.wait.until(lambda _:any(pathlib.Path(self.downloads.name).glob('*.pdf')))
+        pdf=next(pathlib.Path(self.downloads.name).glob('*.pdf'));self.assertTrue(pdf.read_bytes().startswith(b'%PDF'))
+        self.driver.get(BASE+'/appointments')
+        self.wait.until(EC.element_to_be_clickable((By.XPATH,"//button[contains(.,'Nueva atención')]"))).click()
+        Select(self.select('select[name=patientId]')).select_by_value(patient['id'])
+        self.driver.execute_script("Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(arguments[0],'2027-02-14'); arguments[0].dispatchEvent(new Event('input',{bubbles:true})); arguments[0].dispatchEvent(new Event('change',{bubbles:true}));",self.select('input[name=appointmentDate]'))
+        Select(self.select('select[name=durationMinutes]')).select_by_value('45')
+        self.select('input[name=reason]').send_keys('Atención QA')
+        self.select('form button[type=submit]').click()
+        self.wait.until(EC.text_to_be_present_in_element((By.CSS_SELECTOR,'[role=status]'),'Atención agendada'))
+        self.wait.until(EC.text_to_be_present_in_element((By.CSS_SELECTOR,'.appointment-card'),'09:00 a 09:45'))
+        self.driver.refresh()
+        # The date filter is reset to today after reload; reselect the synthetic Sunday.
+        self.driver.execute_script("Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(arguments[0],'2027-02-14'); arguments[0].dispatchEvent(new Event('input',{bubbles:true})); arguments[0].dispatchEvent(new Event('change',{bubbles:true}));",self.select('input[aria-label="Fecha de consulta"]'))
+        self.wait.until(EC.element_to_be_clickable((By.XPATH,"//button[contains(.,'Completar atención')]"))).click()
+        self.driver.switch_to.alert.accept()
+        self.wait.until(EC.text_to_be_present_in_element((By.CSS_SELECTOR,'.appointment-card'),'Completada'))
     def test_professional_role_route(self):
         t=login_api(); p=call('POST','/professionals',{'firstName':'QA','lastName':'Profesional','rut':rut(99000011),'correo':'clin-selenium@example.invalid','role':'kinesiologo'},t)
         pw=os.environ['CLINICIAN_PASSWORD'];call('POST','/professionals/'+p['id']+'/account',{'password':pw},t)

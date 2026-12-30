@@ -1,7 +1,7 @@
-name: Kine Total - clinical management laboratory
+name: Kine Total - agenda and clinical PDF laboratory
 on:
   push:
-    branches: [feature/kine-total-clinical-management]
+    branches: [feature/kine-total-agenda-pdf]
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,6 +33,7 @@ jobs:
         working-directory: backend/postgres
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
+          command -v pdftotext || (sudo apt-get update && sudo apt-get install -y poppler-utils)
           npm test
       - name: Backend dependency audit
         working-directory: backend/postgres
