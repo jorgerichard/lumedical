@@ -14,8 +14,9 @@ const formatRutInput = (value) => {
 
 const formatPhoneInput = (value) => value.replace(/\D/g, '').slice(0, 9);
 
+const onboarding=import.meta.env.VITE_ONBOARDING_MODE==='1';
 const validateProfessionalForm = ({ firstName, lastName, rut, correo, telefono, direccion, role }) => {
-  if (!firstName || !lastName || !rut || !correo || !telefono || !direccion || !role) {
+  if (!firstName || !lastName || !rut || !correo || (!onboarding&&(!telefono || !direccion)) || !role) {
     return 'Todos los campos son obligatorios.';
   }
   if (!/^\d{7,8}-[\dK]$/.test(rut)) {
@@ -24,7 +25,7 @@ const validateProfessionalForm = ({ firstName, lastName, rut, correo, telefono, 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
     return 'Correo inválido.';
   }
-  if (!/^\d{9}$/.test(telefono)) {
+  if ((!onboarding||telefono)&&!/^\d{9}$/.test(telefono)) {
     return 'Teléfono inválido. Debe contener exactamente 9 dígitos.';
   }
   return null;
@@ -54,12 +55,12 @@ export default function Professionals() {
   const [profileLoading, setProfileLoading] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState('todo');
 
-  const rolCategories = [
+  const rolCategories = (onboarding?[{value:'kinesiologo',label:'Kinesiólogo'}]:[
     { value: 'medico', label: 'Médico' },
     { value: 'kinesiologo', label: 'Kinesiólogo' },
     { value: 'enfermera', label: 'Enfermería' },
     { value: 'quiropractico', label: 'Quiropráctico' }
-  ];
+  ]);
 
   const professionalCategories = [
     { value: 'todo', label: 'Todas' },
@@ -161,6 +162,7 @@ export default function Professionals() {
     }
 
     if (busy) return;
+    if(onboarding&&!editing&&!window.confirm('¿Confirmas que el profesional espera una invitación a este correo?'))return;
     setBusy(true); setInvitation(null);
     try {
       const payload = {
@@ -169,7 +171,7 @@ export default function Professionals() {
         rut: form.rut.trim(),
         correo: form.correo.trim().toLowerCase(),
         telefono: form.telefono.trim(),
-        direccion: form.direccion.trim(),
+        direccion: onboarding?'':form.direccion.trim(),
         role: form.role
       };
 
@@ -184,7 +186,7 @@ export default function Professionals() {
       resetForm();
       setShowForm(false);
       await fetchProfessionals();
-      setStatusMessage({type:'success',text:editing?'Profesional actualizado correctamente.':'Profesional guardado. Invitación pendiente de compartir.'});
+      setStatusMessage({type:'success',text:editing?'Profesional actualizado correctamente.':onboarding?'Profesional guardado. Revisa el resultado del correo.':'Profesional guardado. Invitación pendiente de compartir.'});
     } catch (err) {
       console.error('Error al guardar profesional:', err.response?.data || err.message);
       setStatusMessage({ type: 'error', text: err.response?.data?.mensaje || 'Error al guardar profesional. Revisa los datos e intenta de nuevo.' });
@@ -207,6 +209,7 @@ export default function Professionals() {
   };
 
   const showInvitation=(token,email,delivery='manual')=>{
+    if(onboarding){setInvitation({email,delivery});return;}
     const url=new URL('/register',window.location.origin);
     url.hash='invitation='+token;
     setInvitation({url:url.toString(),email,delivery});
@@ -217,6 +220,7 @@ export default function Professionals() {
   };
   const handleInvitation = async p => {
     if(p.accountStatus==='invited'&&!window.confirm('¿Renovar? El enlace anterior dejará de funcionar.'))return;
+    if(onboarding&&p.accountStatus!=='invited'&&!window.confirm('¿Enviar la invitación al correo registrado?'))return;
     setBusy(true); setInvitation(null);
     try {
       const {data}=await issueProfessionalInvitation(p.id);
@@ -269,7 +273,8 @@ export default function Professionals() {
         </div>
       )}
 
-      {invitation && <section className="form-container" aria-label="Invitación pendiente"><h3>Invitación generada para {invitation.email}</h3><p>El perfil quedó guardado. {invitation.delivery==='accepted'?'Correo aceptado por el proveedor; recepción aún no confirmada.':invitation.delivery==='failed'?'El proveedor rechazó el correo. Puedes compartir el enlace manualmente.':invitation.delivery==='uncertain'?'No se confirmó el envío. Comprueba el buzón antes de renovar la invitación.':'No se ha enviado un correo automático.'} Copia y comparte este enlace de forma privada; vence en 24 horas y solo se puede usar una vez.</p><label>Enlace privado de incorporación<input readOnly value={invitation.url} aria-label="Enlace de invitación" onFocus={e=>e.target.select()}/></label><button type="button" className="btn-primary" onClick={copyInvitation}>Copiar invitación</button><button type="button" onClick={()=>setInvitation(null)}>Ocultar enlace</button></section>}
+      {onboarding&&invitation&&<section className="form-container" role="status"><h3>Invitación a {invitation.email}</h3><p>{invitation.delivery==='accepted'?'Correo aceptado por Resend. El profesional debe activar su cuenta en 24 horas.':invitation.delivery==='failed'?'El correo fue rechazado; revisa la dirección antes de renovar.':'No se confirmó la entrega. Comprueba con el destinatario antes de renovar.'}</p><button onClick={()=>setInvitation(null)}>Cerrar</button></section>}
+      {!onboarding&&invitation && <section className="form-container" aria-label="Invitación pendiente"><h3>Invitación generada para {invitation.email}</h3><p>El perfil quedó guardado. {invitation.delivery==='accepted'?'Correo aceptado por el proveedor; recepción aún no confirmada.':invitation.delivery==='failed'?'El proveedor rechazó el correo. Puedes compartir el enlace manualmente.':invitation.delivery==='uncertain'?'No se confirmó el envío. Comprueba el buzón antes de renovar la invitación.':'No se ha enviado un correo automático.'} Copia y comparte este enlace de forma privada; vence en 24 horas y solo se puede usar una vez.</p><label>Enlace privado de incorporación<input readOnly value={invitation.url} aria-label="Enlace de invitación" onFocus={e=>e.target.select()}/></label><button type="button" className="btn-primary" onClick={copyInvitation}>Copiar invitación</button><button type="button" onClick={()=>setInvitation(null)}>Ocultar enlace</button></section>}
 
       {showForm && (
         <form onSubmit={handleSubmit} className="form-container">
@@ -306,20 +311,20 @@ export default function Professionals() {
           />
           <input
             type="tel"
-            placeholder="Teléfono (9 dígitos)"
+            placeholder={onboarding?"Teléfono (opcional)":"Teléfono (9 dígitos)"}
             value={form.telefono}
             inputMode="numeric"
             maxLength={9}
             onChange={(e) => setForm({ ...form, telefono: formatPhoneInput(e.target.value) })}
-            required
+            required={!onboarding}
           />
-          <input
+          {!onboarding&&<input
             type="text"
             placeholder="Dirección"
             value={form.direccion}
             onChange={(e) => setForm({ ...form, direccion: e.target.value })}
             required
-          />
+          />}
           <select
             value={form.role}
             onChange={(e) => setForm({ ...form, role: e.target.value })}
@@ -334,7 +339,7 @@ export default function Professionals() {
             ))}
           </select>
           <button type="submit" disabled={busy} className="btn-success">
-            {busy ? 'Guardando…' : editing ? 'Actualizar' : 'Guardar y generar invitación'}
+            {busy ? 'Guardando…' : editing ? 'Actualizar' : onboarding?'Guardar y enviar invitación':'Guardar y generar invitación'}
           </button>
         </form>
       )}
@@ -379,11 +384,11 @@ export default function Professionals() {
               <td data-label="Categoría">
                 <strong>{rolCategories.find(c => c.value === professional.role)?.label || professional.role}</strong>
               </td>
-              <td data-label="Acceso">{({active:'Activo',suspended:'Suspendido',invited:'Invitación pendiente',unlinked:'Sin cuenta'})[professional.accountStatus]||'Sin cuenta'}</td>
+              <td data-label="Acceso">{({active:'Activo',suspended:'Suspendido',invited:'Invitación pendiente',unlinked:'Sin cuenta'})[professional.accountStatus]||'Sin cuenta'}{onboarding&&professional.accountStatus==='invited'&&<small> · {({accepted:'Correo aceptado',failed:'Correo rechazado',uncertain:'Entrega por confirmar'})[professional.inviteDelivery]||'Envío pendiente'}</small>}</td>
               <td data-label="Acciones" className="kt-table-actions">
-                <button className="btn-secondary" onClick={() => openProfessionalProfile(professional)}>
+                {!onboarding&&<button className="btn-secondary" onClick={() => openProfessionalProfile(professional)}>
                   Perfil
-                </button>
+                </button>}
                 <button className="btn-primary" onClick={() => handleEdit(professional)}>
                   Editar
                 </button>

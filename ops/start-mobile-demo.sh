@@ -2,10 +2,18 @@
 set -euo pipefail
 umask 077
 cd /app
-# This entrypoint is for the synthetic demo only. No default passwords, no public DB.
+# Distinct runtime modes, directories and databases. Never promote demo records.
+onboarding=0; db_name=kine_lab; data=/data/kine-demo
+if [[ "${KINE_ONBOARDING:-0}" == 1 ]];then
+  [[ "${KINE_IMAGE_MODE:-}" == onboarding && "${KINE_ADMIN_EMAIL:-}" == *@* && "${KINE_ADMIN_EMAIL:-}" != *.invalid && "${KINE_ADMIN_TOTP_SECRET:-}" =~ ^[A-Z2-7]{32,64}$ && "${KINE_INVITE_EMAIL_MODE:-}" == resend-professional && -n "${KINE_RESEND_API_KEY:-}" ]] || { echo 'Production onboarding prerequisites missing'; exit 1; }
+  mountpoint -q /data || { echo "Persistent onboarding volume required"; exit 1; }
+  onboarding=1; db_name=kine_onboarding; data=/data/kine-onboarding
+  [[ -f "$data/seeded" || "${KINE_ADMIN_PASSWORD:-}" =~ ^[a-zA-Z0-9_-]{24,128}$ ]] || { echo 'Set unique strong administrator password'; exit 1; }
+else
+[[ "${KINE_IMAGE_MODE:-demo}" == demo ]] || { echo "Build/runtime mode mismatch"; exit 1; }
 [[ "${DEMO_ADMIN_PASSWORD:-}" =~ ^[a-zA-Z0-9_-]{20,128}$ ]] && [[ "${DEMO_CLINICIAN_PASSWORD:-}" =~ ^[a-zA-Z0-9_-]{20,128}$ ]] && [[ "$DEMO_ADMIN_PASSWORD" != "$DEMO_CLINICIAN_PASSWORD" ]] || { echo 'Set two distinct strong demo passwords'; exit 1; }
+fi
 [[ "${RAILWAY_PUBLIC_DOMAIN:-}" =~ ^[a-z0-9-]+\.up\.railway\.app$ ]] || { echo 'Configure a Railway HTTPS domain';exit 1; }
-data=/data/kine-demo
 mkdir -p "$data"
 chown root:postgres "$data";chmod 750 "$data"
 export PGDATA="$data/pgdata"
@@ -22,17 +30,22 @@ gosu postgres pg_ctl -D "$PGDATA" -l "$PGDATA/server.log" -o "-h 127.0.0.1 -p 54
 cleanup(){ if [[ -n "${api_pid:-}" ]];then kill "$api_pid" 2>/dev/null||true; wait "$api_pid" 2>/dev/null||true;fi; gosu postgres pg_ctl -D "$PGDATA" -m fast stop >/dev/null 2>&1||true; }
 trap cleanup EXIT;trap 'exit 0' INT TERM # Intended orchestrator stop returns success after cleanup.
 owner_pw="$(cat "$data/owner-password")";app_pw="$(cat "$data/app-password")"
-export DATABASE_URL="postgresql://kine_admin:$owner_pw@127.0.0.1:5432/kine_lab"
+export DATABASE_URL="postgresql://kine_admin:$owner_pw@127.0.0.1:5432/$db_name"
 if [[ ! -f "$data/seeded" ]];then
   # Stop if interrupted instead of silently resetting an existing database.
-  PGPASSWORD="$owner_pw" psql -h 127.0.0.1 -U kine_admin -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE kine_lab' >/dev/null
+  PGPASSWORD="$owner_pw" psql -h 127.0.0.1 -U kine_admin -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE $db_name" >/dev/null
+  if [[ "$onboarding" == 1 ]];then
+    ADMIN_FIRST_NAME=Admin ADMIN_LAST_NAME=Kine\ Total ADMIN_EMAIL="$KINE_ADMIN_EMAIL" ADMIN_PASSWORD="$KINE_ADMIN_PASSWORD" node backend/postgres/bootstrap.mjs
+    KINE_ONBOARDING=1 APP_DB_PASSWORD="$app_pw" node backend/postgres/provision-lab-role.mjs
+  else
   ADMIN_FIRST_NAME=Admin ADMIN_LAST_NAME=Demostración ADMIN_EMAIL=admin-demo@example.invalid ADMIN_PASSWORD="$DEMO_ADMIN_PASSWORD" node backend/postgres/bootstrap.mjs
   APP_DB_PASSWORD="$app_pw" node backend/postgres/provision-lab-role.mjs
-  DATABASE_URL="postgresql://kine_app:$app_pw@127.0.0.1:5432/kine_lab" gosu kineapp node backend/postgres/seed-container.mjs
+  DATABASE_URL="postgresql://kine_app:$app_pw@127.0.0.1:5432/$db_name" gosu kineapp node backend/postgres/seed-container.mjs
+  fi
   touch "$data/seeded"
 fi
-unset owner_pw ADMIN_PASSWORD DEMO_ADMIN_PASSWORD DEMO_CLINICIAN_PASSWORD APP_DB_PASSWORD
-export DATABASE_URL="postgresql://kine_app:$app_pw@127.0.0.1:5432/kine_lab"
+unset owner_pw ADMIN_PASSWORD DEMO_ADMIN_PASSWORD DEMO_CLINICIAN_PASSWORD APP_DB_PASSWORD KINE_ADMIN_PASSWORD
+export DATABASE_URL="postgresql://kine_app:$app_pw@127.0.0.1:5432/$db_name"
 unset app_pw
 export FRONTEND_BUILD_DIR=/app/build
 gosu kineapp node backend/postgres/mobile-server.mjs &

@@ -16,9 +16,9 @@ export function AuthProvider({ children }) {
    getProfile().then(r=>{if(generation.current===current)setUser(r.data.user??null)}).catch(()=>{if(generation.current===current)setUser(null)}).finally(()=>{if(generation.current===current)setInitializing(false)});
    return ()=>{generation.current++;window.removeEventListener('auth:logout',handler)};
  },[clear]);
- const login=async(email,password)=>{
+ const login=async(email,password,otp)=>{
   setLoading(true);const current=++generation.current;
-  try{const response=await authLogin(email,password);if(generation.current===current){setUser(response.data.user??null);setInitializing(false)}return response}
+  try{const response=await authLogin(email,password,otp);if(generation.current===current){setUser(response.data.user??null);setInitializing(false)}return response}
   finally{setLoading(false)}
  };
  const logout=async()=>{await authLogout();clear()};

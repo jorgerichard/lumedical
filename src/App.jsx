@@ -5,6 +5,8 @@ import Layout from './components/Layout';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
+import Onboarding from './pages/Onboarding';
+const onboarding=import.meta.env.VITE_ONBOARDING_MODE==='1';
 import Calendar from './pages/Calendar';
 import Appointments from './pages/Appointments';
 import Patients from './pages/Patients';
@@ -21,6 +23,7 @@ import './App.css';
 function App() {
   return (
     <Router>
+      {onboarding&&<div role="note" className="kt-demo-banner">Incorporación de profesionales · Sin expedientes clínicos</div>}
       {import.meta.env.VITE_DEMO_MODE==='1'&&<div role="note" className="kt-demo-banner">DEMO · Solo datos ficticios · Sin cobros reales</div>}
       <Routes>
         <Route path="/login" element={<Login />} />
@@ -33,18 +36,18 @@ function App() {
             </ProtectedRoute>
           }
         >
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/calendar" element={<Calendar />} />
-          <Route path="/appointments" element={<Appointments />} />
-          <Route path="/patients" element={<Patients />} />
+          <Route path="/dashboard" element={onboarding?<Onboarding/>:<Dashboard />} />
+{!onboarding&&<Route path="/calendar" element={<Calendar />} />}
+{!onboarding&&<Route path="/appointments" element={<Appointments />} />}
+{!onboarding&&<Route path="/patients" element={<Patients />} />}
           <Route path="/professionals" element={<ProtectedRoute allowedRoles={['admin']}><Professionals /></ProtectedRoute>} />
-          <Route path="/evolution" element={<Evolution />} />
-          <Route path="/payments" element={<Payments />} />
-          <Route path="/reports" element={<ProtectedRoute allowedRoles={['admin','kinesiologo']}><Reports /></ProtectedRoute>} />
-          <Route path="/treatments" element={<Treatments />} />
-          <Route path="/categories" element={<ProtectedRoute allowedRoles={['admin']}><Categories /></ProtectedRoute>} />
-          <Route path="/messages" element={<Messages />} />
-          <Route path="/configuration" element={<ProtectedRoute allowedRoles={['admin']}><Configuration /></ProtectedRoute>} />
+{!onboarding&&<Route path="/evolution" element={<Evolution />} />}
+{!onboarding&&<Route path="/payments" element={<Payments />} />}
+{!onboarding&&<Route path="/reports" element={<ProtectedRoute allowedRoles={['admin','kinesiologo']}><Reports /></ProtectedRoute>} />}
+{!onboarding&&<Route path="/treatments" element={<Treatments />} />}
+{!onboarding&&<Route path="/categories" element={<ProtectedRoute allowedRoles={['admin']}><Categories /></ProtectedRoute>} />}
+{!onboarding&&<Route path="/messages" element={<Messages />} />}
+{!onboarding&&<Route path="/configuration" element={<ProtectedRoute allowedRoles={['admin']}><Configuration /></ProtectedRoute>} />}
         </Route>
 
         <Route path="/" element={<Navigate to="/login" replace />} />

@@ -1,0 +1,40 @@
+# Incorporación profesional aislada (candidato; no desplegado)
+
+La nueva imagen permite invitar kinesiólogos con datos de contacto reales, sin ampliar
+los permisos del DEMO ni habilitar información de pacientes. La cuenta ADMIN requiere
+contraseña propia y código TOTP de un autenticador. Se bloquea reutilización del código
+en PostgreSQL. La cuenta profesional solo consulta su ficha y no tiene permisos ADMIN.
+
+## Preparar infraestructura separada
+- Conservar la rama/demo actual. No copiar sus usuarios, contraseña, registros, volumen ni secretos.
+- Confirmar que el alojamiento puede operar sin costes inesperados y con almacenamiento persistente
+  adecuado. No introducir datos personales en repositorio, logs ni servicios de prueba.
+- Confirmar con el responsable de Kine Total el aviso de privacidad, base de tratamiento,
+  período de conservación, borrado/corrección y canal para solicitudes de los profesionales.
+- Crear servicio HTTPS separado con volumen privado en /data; construir con
+  Docker build arg KINE_IMAGE_MODE=onboarding, iniciar con KINE_ONBOARDING=1,
+  KINE_INVITE_EMAIL_MODE=resend-professional, dominio HTTPS asignado, clave Resend de solo envío
+  limitada al subdominio avisos.kine-total.cl, correo ADMIN autorizado, contraseña inicial exclusiva
+  (24+ caracteres, privada) y secreto TOTP base32 aleatorio de al menos 160 bits.
+  El administrador configura su autenticador y su propia contraseña por un canal seguro antes de
+  publicar. No usar secretos de demo ni publicar códigos de configuración en GitHub o logs.
+- KINE_ADMIN_PASSWORD solo se utiliza al iniciar una BD nueva; retirarlo de variables tras verificar
+  acceso, sin cambiar la contraseña ya almacenada. Resguardar el secreto TOTP y procedimiento de
+  recuperación fuera del repositorio. No se habilita producción si el segundo factor no está configurado.
+- Nueva ruta /data/kine-onboarding y DB kine_onboarding. El runtime solo tiene permisos a users,
+  sessions, professionals, vista agregada de límite de invitaciones e inserción de auditoría;
+  NO puede acceder a tablas de pacientes, agenda, evolución, pagos o informes.
+- Límite 5 invitaciones por hora y 20 por 24h (además de cuota de proveedor); no reintentos automáticos.
+  El administrador confirma que el destinatario espera la invitación. Token de un solo uso, 24 h,
+  hash en BD y enviado exclusivamente al correo; nunca mostrarlo en ADMIN en esta modalidad.
+  El estado aceptado significa aceptación del proveedor, no recepción confirmada.
+- Verificar acceso de ADMIN con MFA, recepción/activación en correo propio autorizado, suspensión,
+  ausencia de datos demo, aislamiento de dos profesionales, denegación clínica y recuperación
+  cifrada. No enviar mensajes a terceros durante QA.
+
+## Puerta clínica aún cerrada
+El nuevo servicio es una fase de incorporación, no está habilitado para datos de salud.
+Antes de permitir pacientes, pagos o informes: confirmar responsable y obligaciones aplicables,
+permisos clínicos de mínimo privilegio, MFA y recuperación, cifrado y ciclo de vida de respaldos
+fuera del host, restauración real en entorno separado, acceso y auditoría, política de privacidad
+y retención, pruebas independientes de seguridad y disponibilidad. No basta con quitar un banner.

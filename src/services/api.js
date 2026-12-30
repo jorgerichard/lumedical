@@ -20,10 +20,10 @@ API.interceptors.response.use(response=>response,error=>{
 });
 
 // Auth
-export const authLogin = (email, password) => API.post('/auth/login', { email, password });
+export const authLogin = (email, password, otp) => API.post('/auth/login', { email, password, ...(otp?{otp}:{}) });
 export const authRegister = (firstName, lastName, email, password, role) =>
   API.post('/auth/register', { firstName, lastName, email, password, role });
-export const acceptInvitation = (token,password) => API.post('/auth/accept-invitation',{token,password});
+export const acceptInvitation = (token,password,privacyAccepted) => API.post('/auth/accept-invitation',{token,password,privacyAccepted});
 export const getProfile = () => API.get('/auth/profile');
 export const authLogout = () => API.post('/auth/logout', {});
 

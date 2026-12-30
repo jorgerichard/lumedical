@@ -157,4 +157,11 @@ $$;
 DROP TRIGGER IF EXISTS appointment_care_guard ON appointments;
 CREATE TRIGGER appointment_care_guard BEFORE UPDATE ON appointments FOR EACH ROW EXECUTE FUNCTION protect_care_completion();
 INSERT INTO schema_versions(version) VALUES(4) ON CONFLICT DO NOTHING;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS mfaLastStep BIGINT;
+ALTER TABLE professionals ADD COLUMN IF NOT EXISTS inviteDelivery TEXT CHECK(inviteDelivery IN ('manual','accepted','failed','uncertain'));
+INSERT INTO schema_versions(version) VALUES(5) ON CONFLICT DO NOTHING;
+CREATE OR REPLACE VIEW onboarding_invite_budget AS SELECT
+ count(*) FILTER (WHERE createdAt>now()-interval '24 hours')::int daily,
+ count(*) FILTER (WHERE createdAt>now()-interval '1 hour')::int hourly
+ FROM audit_events WHERE action='issue_invitation';
 COMMIT;
