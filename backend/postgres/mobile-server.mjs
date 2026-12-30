@@ -2,13 +2,17 @@ import http from 'node:http';
 import { readFileSync, createReadStream, realpathSync, statSync } from 'node:fs';
 import { resolve, extname, sep } from 'node:path';
 import { openDb, createServer } from './server.mjs';
+import {createInvitationMailer} from './invitation-email.mjs';
 const root=realpathSync(process.env.FRONTEND_BUILD_DIR??'build');
 const port=Number(process.env.PORT??8080);
 const host=process.env.RAILWAY_PUBLIC_DOMAIN;
 if(!/^[a-z0-9-]+\.up\.railway\.app$/.test(host??''))throw Error('Mobile demo requires the assigned Railway domain');
 const origin='https://'+host;
 const db=await openDb(undefined,{migrate:false});
-const api=createServer({db,origin,secureCookies:true,syntheticOnly:true});
+let invitationMailer;
+try{invitationMailer=createInvitationMailer({origin,mode:process.env.KINE_INVITE_EMAIL_MODE??'manual',apiKey:process.env.KINE_RESEND_API_KEY,pilotEmail:process.env.KINE_INVITE_PILOT_EMAIL});}
+catch{console.error('Correo piloto no configurado; invitaciones manuales disponibles');invitationMailer=createInvitationMailer({mode:'manual'});}
+const api=createServer({db,origin,secureCookies:true,syntheticOnly:true,invitationMailer});
 const request=api.listeners('request')[0];
 const formats={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.ico':'image/x-icon','.webp':'image/webp','.woff2':'font/woff2'};
 const end=(res,status)=>{res.writeHead(status);res.end()};

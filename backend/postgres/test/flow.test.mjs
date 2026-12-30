@@ -16,7 +16,7 @@ test('Flujo clínico persistente sobre DB relacional real',async t=>{
  const adminPassword=password(),clinPassword=password(),otherPassword=password();
  const adminEmail='admin@example.invalid';
  await createUser(db,{firstName:'QA',lastName:'Admin',email:adminEmail,password:adminPassword});
- async function start(){server=createServer({db,secureCookies:false,allowLegacyFixtures:true});await new Promise(r=>server.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+server.address().port+'/api'}
+ async function start(options={}){server=createServer({db,secureCookies:false,allowLegacyFixtures:true,...options});await new Promise(r=>server.listen(0,'127.0.0.1',r));base='http://127.0.0.1:'+server.address().port+'/api'}
  async function stop(){await new Promise(r=>server.close(r))}
  async function req(method,path,session=null,body,origin='http://127.0.0.1:3000',csrf=true){const headers={'Content-Type':'application/json',Origin:origin};if(csrf)headers['X-Kine-Request']='1';if(session)headers.Cookie=session;const r=await fetch(base+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)});return {status:r.status,data:r.status===204?null:await r.json(),cookie:r.headers.get('set-cookie')}}
  async function expect(method,path,status,token,body){const r=await req(method,path,token,body);assert.equal(r.status,status,JSON.stringify({method,path,response:r.data}));if(path==='/auth/login'&&status===200){assert.equal(r.data.token,undefined);assert.match(r.cookie,/HttpOnly/);assert.match(r.cookie,/SameSite=Strict/);return {...r.data,session:r.cookie.split(';')[0]}}return r.data}
@@ -154,6 +154,25 @@ test('Flujo clínico persistente sobre DB relacional real',async t=>{
  }
  assert.equal((await expect('GET','/professionals',200,a)).find(z=>z.id===A.id).accountStatus,'active');
  assert.ok((await expect('GET','/payments',200,a)).some(z=>z.id===x.payment.id));assert.ok((await expect('GET','/payments',200,a)).some(z=>z.id===y.payment.id));
+ });
+ await t.test('correo de invitación: piloto autorizado, perfil persistente aunque falle proveedor',async()=>{
+ const pilot='pilot@example.com';let state='failed',calls=[];
+ await stop();await start({syntheticOnly:true,invitationMailer:{allowsRecipient:e=>e===pilot,send:async ({email,token})=>{if(email!==pilot)return {delivery:'manual'};calls.push({email,token});return {delivery:state}}}});
+ const candidate={...professional(99000036,pilot),invite:true,telefono:'000000000'};
+ await expect('POST','/professionals',400,a,{...candidate,correo:'unauthorized@example.com'});
+ assert.equal(calls.length,0);
+ const p=await expect('POST','/professionals',201,a,candidate);
+ assert.equal(p.invitation.delivery,'failed');assert.equal(calls.length,1);
+ assert.equal((await expect('GET','/professionals',200,a)).find(z=>z.id===p.id).accountStatus,'invited');
+ state='accepted';const renew=await expect('POST','/professionals/'+p.id+'/invitation',201,a,{});assert.equal(renew.delivery,'accepted');assert.equal(calls.length,2);
+ assert.notEqual(renew.token,p.invitation.token);
+ const pw=password();await expect('POST','/auth/accept-invitation',400,null,{token:p.invitation.token,password:pw});
+ await expect('POST','/auth/accept-invitation',201,null,{token:renew.token,password:pw});
+ const signed=await expect('POST','/auth/login',200,null,{email:pilot,password:pw});assert.equal(signed.user.role,'kinesiologo');
+ assert.deepEqual(await expect('GET','/patients',200,signed.session),[]);
+ await expect('POST','/professionals',403,signed.session,{...candidate,correo:'other@example.com'});assert.equal(calls.length,2);
+ await expect('POST','/patients',400,a,{...pat(99000037),phone:'123456789'});
+ await stop();await start();
  });
  await t.test('servidor no conserva cookies en claro',async()=>{const raw=a.split('=')[1];assert.equal((await db.query('SELECT count(*)::int n FROM sessions WHERE tokenhash=$1',[raw])).rows[0].n,0);assert.ok((await db.query('SELECT count(*)::int n FROM sessions WHERE length(tokenhash)=64')).rows[0].n>0)});
  await t.test('módulos no implementados no simulan éxito',async()=>{await expect('GET','/reports',200,a);await expect('GET','/messages',501,a)});

@@ -178,7 +178,7 @@ export default function Professionals() {
         
       } else {
         const {data}=await createProfessional({...payload,invite:true});
-        showInvitation(data.invitation.token,data.correo);
+        showInvitation(data.invitation.token,data.correo,data.invitation.delivery);
       }
 
       resetForm();
@@ -206,10 +206,10 @@ export default function Professionals() {
     setShowForm(true);
   };
 
-  const showInvitation=(token,email)=>{
+  const showInvitation=(token,email,delivery='manual')=>{
     const url=new URL('/register',window.location.origin);
     url.hash='invitation='+token;
-    setInvitation({url:url.toString(),email});
+    setInvitation({url:url.toString(),email,delivery});
   };
   const copyInvitation=async()=>{
     try {await navigator.clipboard.writeText(invitation.url);setStatusMessage({type:'success',text:'Enlace copiado. Compártelo solo con el profesional correspondiente.'});}
@@ -221,7 +221,7 @@ export default function Professionals() {
     try {
       const {data}=await issueProfessionalInvitation(p.id);
       await fetchProfessionals();
-      showInvitation(data.token,p.correo);
+      showInvitation(data.token,p.correo,data.delivery);
       setStatusMessage({type:'success',text:'Invitación de un solo uso, válida por 24 horas.'});
     } catch(err) {setStatusMessage({type:'error',text:err.response?.data?.mensaje||'No se pudo crear la invitación.'});}
     finally {setBusy(false);}
@@ -269,11 +269,11 @@ export default function Professionals() {
         </div>
       )}
 
-      {invitation && <section className="form-container" aria-label="Invitación pendiente"><h3>Invitación generada para {invitation.email}</h3><p>El perfil quedó guardado. No se ha enviado un correo automático. Copia y comparte este enlace de forma privada; vence en 24 horas y solo se puede usar una vez.</p><label>Enlace privado de incorporación<input readOnly value={invitation.url} aria-label="Enlace de invitación" onFocus={e=>e.target.select()}/></label><button type="button" className="btn-primary" onClick={copyInvitation}>Copiar invitación</button><button type="button" onClick={()=>setInvitation(null)}>Ocultar enlace</button></section>}
+      {invitation && <section className="form-container" aria-label="Invitación pendiente"><h3>Invitación generada para {invitation.email}</h3><p>El perfil quedó guardado. {invitation.delivery==='accepted'?'Correo aceptado por el proveedor; recepción aún no confirmada.':invitation.delivery==='failed'?'El proveedor rechazó el correo. Puedes compartir el enlace manualmente.':invitation.delivery==='uncertain'?'No se confirmó el envío. Comprueba el buzón antes de renovar la invitación.':'No se ha enviado un correo automático.'} Copia y comparte este enlace de forma privada; vence en 24 horas y solo se puede usar una vez.</p><label>Enlace privado de incorporación<input readOnly value={invitation.url} aria-label="Enlace de invitación" onFocus={e=>e.target.select()}/></label><button type="button" className="btn-primary" onClick={copyInvitation}>Copiar invitación</button><button type="button" onClick={()=>setInvitation(null)}>Ocultar enlace</button></section>}
 
       {showForm && (
         <form onSubmit={handleSubmit} className="form-container">
-          {demo&&<p role="note">Modo DEMO: utiliza únicamente datos ficticios. Ejemplo: RUT 99000030-1, correo prueba@example.invalid, teléfono 000000000 y dirección ficticia. No ingreses datos reales.</p>}
+          {demo&&<p role="note">Modo DEMO: utiliza únicamente datos ficticios. Ejemplo: RUT 99000030-1, correo prueba@example.invalid (o correo piloto autorizado), teléfono 000000000 y dirección ficticia. No ingreses datos reales.</p>}
           <input
             type="text"
             placeholder="Nombre"

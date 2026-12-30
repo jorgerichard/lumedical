@@ -240,7 +240,9 @@ jobs:
           docker run -d --name kine_mobile_ci -p 127.0.0.1:18080:8080 -v kine_mobile_ci:/data -e RAILWAY_PUBLIC_DOMAIN="$DEMO_TEST_HOST" -e DEMO_ADMIN_PASSWORD -e DEMO_CLINICIAN_PASSWORD kine-mobile-demo:ci
           for n in $(seq 1 60); do curl -fsS -H "Host: $DEMO_TEST_HOST" -H 'X-Forwarded-Proto: https' "$DEMO_TEST_TRANSPORT/api/health" >/dev/null 2>&1 && break; sleep 1; done
           node qa/verify_mobile_demo.mjs
-          docker restart kine_mobile_ci >/dev/null
+          docker stop --time 30 kine_mobile_ci >/dev/null
+          test "$(docker inspect --format '{{.State.ExitCode}}' kine_mobile_ci)" = 0
+          docker start kine_mobile_ci >/dev/null
           for n in $(seq 1 60); do curl -fsS -H "Host: $DEMO_TEST_HOST" -H 'X-Forwarded-Proto: https' "$DEMO_TEST_TRANSPORT/api/health" >/dev/null 2>&1 && break; sleep 1; done
           node qa/verify_mobile_demo.mjs
           echo 'Persisted mobile synthetic demo passed after container restart'
