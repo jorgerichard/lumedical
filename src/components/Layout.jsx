@@ -27,13 +27,13 @@ export default function Layout(){
  const close=()=>{setMenuOpen(false);toggleRef.current?.focus()};
  const logoutNow=async()=>{try{await logout();setMenuOpen(false);navigate('/login')}catch{window.alert('No se confirmó el cierre de sesión. Inténtalo nuevamente.')}};
  const link=(to,label,icon)=> <NavLink key={to} to={to} onClick={()=>setMenuOpen(false)}><Icon name={icon}/><span>{label}</span></NavLink>;
- const title=({'/dashboard':'Inicio','/calendar':'Agenda','/appointments':'Agenda','/patients':'Pacientes','/professionals':'Profesionales','/evolution':'Evolución clínica','/payments':'Pagos','/reports':'Informes clínicos','/treatments':'Tratamientos'})[location.pathname]||'Sistema clínico';
+ const title=({'/clinical-preview':'Mi aplicación · Prueba','/dashboard':'Inicio','/calendar':'Agenda','/appointments':'Agenda','/patients':'Pacientes','/professionals':'Profesionales','/evolution':'Evolución clínica','/payments':'Pagos','/reports':'Informes clínicos','/treatments':'Tratamientos'})[location.pathname]||'Sistema clínico';
  return <div className="kt-shell">
  {mobile&&menuOpen&&<button type="button" className="kt-backdrop" aria-label="Cerrar menú" onClick={close}/>}
  <aside id="kt-menu" ref={menuRef} className={'kt-drawer'+(menuOpen?' is-open':'')} aria-label="Menú principal" aria-hidden={mobile&&!menuOpen?true:undefined} role={mobile&&menuOpen?'dialog':undefined} aria-modal={mobile&&menuOpen?true:undefined}>
    <div className="kt-drawer-head"><div className="kt-brand"><span className="kt-brand-mark">KT</span><div><strong>Kine Total</strong><small>Gestión clínica</small></div></div><button ref={closeRef} type="button" className="kt-close" aria-label="Cerrar menú" onClick={close}><Icon name="close"/></button></div>
    <nav className="kt-nav" aria-label="Módulos">
-     {onboarding?<>{link('/dashboard','Inicio','home')}{admin&&link('/professionals','Profesionales','people')}</>:<><p className="kt-group">Atención</p>{link('/dashboard','Inicio','home')}{link('/appointments','Agenda','agenda')}
+     {onboarding?<>{link('/dashboard','Inicio','home')}{link('/clinical-preview','Mi aplicación (prueba)','agenda')}{admin&&link('/professionals','Profesionales','people')}</>:<><p className="kt-group">Atención</p>{link('/dashboard','Inicio','home')}{link('/appointments','Agenda','agenda')}
      {(admin||professional)&&<>{link('/patients','Pacientes','people')}{link('/evolution','Evolución clínica','records')}{link('/treatments','Tratamientos','records')}</>}
      {(admin||user?.role==='kinesiologo')&&link('/reports','Informes clínicos','records')}
      {(admin||professional)&&<><p className="kt-group">Gestión</p>{admin&&link('/professionals','Profesionales','people')}{link('/payments','Pagos','money')}</>}
@@ -44,7 +44,7 @@ export default function Layout(){
  <div className="kt-workspace">
    <header className="kt-topbar"><button ref={toggleRef} className="kt-toggle" type="button" aria-label="Abrir menú" aria-expanded={mobile&&menuOpen} aria-controls="kt-menu" onClick={()=>setMenuOpen(v=>!v)}><Icon name="menu"/></button><div className="kt-page-name"><small>Kine Total</small><h1>{title}</h1></div><span className="kt-role">{admin?'ADMIN':'PRO'}</span></header>
    <main id="kt-content" className="kt-main"><Outlet/></main>
-   {mobile&&<nav className="kt-bottom" aria-label="Navegación rápida">{link('/dashboard','Inicio','home')}{onboarding?(admin&&link('/professionals','Profesionales','people')):<>{link('/appointments','Agenda','agenda')}{link('/patients','Pacientes','people')}</>}<button type="button" className={menuOpen?'active':''} onClick={()=>setMenuOpen(v=>!v)} aria-expanded={menuOpen} aria-controls="kt-menu" aria-label="Más opciones"><Icon name="menu"/><span>Más</span></button></nav>}
+   {mobile&&<nav className="kt-bottom" aria-label="Navegación rápida">{link('/dashboard','Inicio','home')}{onboarding?<>{link('/clinical-preview','Mi app','agenda')}{admin&&link('/professionals','Profesionales','people')}</>:<>{link('/appointments','Agenda','agenda')}{link('/patients','Pacientes','people')}</>}<button type="button" className={menuOpen?'active':''} onClick={()=>setMenuOpen(v=>!v)} aria-expanded={menuOpen} aria-controls="kt-menu" aria-label="Más opciones"><Icon name="menu"/><span>Más</span></button></nav>}
  </div>
  </div>
 }

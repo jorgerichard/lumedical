@@ -52,3 +52,13 @@ por separado en custodia del propietario. La clave TOTP del propietario se custo
 (por ejemplo en su gestor de contraseñas); no se exporta en el dump. La restauración debe ejecutarse
 solo en laboratorio aislado y base nueva kine_restore_* (requiere KINE_RESTORE_LAB=1), nunca sobre
 producción: autentica antes de restaurar y revoca la totalidad de sesiones e invitaciones pendientes.
+
+## Acceso a la vista clínica de prueba
+ADMIN y kinesiólogos autenticados tienen el enlace «Ir a mi aplicación (prueba)» hacia
+/clinical-preview. Es una práctica interactiva efímera con un único caso inventado,
+sin formularios de datos personales ni peticiones a las API clínicas. Permite ensayar
+agenda, evolución, cierre de informe y registro de pago; solo el rol ADMIN puede
+simular la confirmación de pago. La simulación se reinicia al salir o cambiar de
+cuenta; no se conecta al DEMO persistido ni al registro profesional. No es aún el
+módulo clínico operativo, no genera PDFs válidos ni realiza cobros.
+El backend, sus permisos PostgreSQL y la puerta clínica real permanecen sin cambios.

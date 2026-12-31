@@ -1,7 +1,7 @@
 name: Kine Total - mobile demo laboratory
 on:
   push:
-    branches: [feature/kine-total-mobile-demo, feature/kine-total-professional-onboarding]
+    branches: [feature/kine-total-mobile-demo, feature/kine-total-professional-onboarding, feature/kine-total-clinical-preview]
   workflow_dispatch:
 permissions:
   contents: read
@@ -283,6 +283,8 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           VITE_API_URL=/api VITE_ONBOARDING_MODE=1 npm run build
           grep -q 'Incorporación de profesionales' build/assets/*.js
+          npm test
+          CHROME_BIN=google-chrome node qa/verify_clinical_preview.mjs
           VITE_API_URL=/api VITE_DEMO_MODE=1 npm run build
           grep -q 'Solo datos ficticios' build/assets/*.js
   professional-container:

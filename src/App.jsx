@@ -7,6 +7,7 @@ import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import Onboarding from './pages/Onboarding';
 import AdminSetup from './pages/AdminSetup';
+import ClinicalPreview from './pages/ClinicalPreview';
 const onboarding=import.meta.env.VITE_ONBOARDING_MODE==='1';
 import Calendar from './pages/Calendar';
 import Appointments from './pages/Appointments';
@@ -39,6 +40,7 @@ function App() {
           }
         >
           <Route path="/dashboard" element={onboarding?<Onboarding/>:<Dashboard />} />
+          {onboarding&&<Route path="/clinical-preview" element={<ProtectedRoute allowedRoles={['admin','kinesiologo']}><ClinicalPreview/></ProtectedRoute>}/>}
 {!onboarding&&<Route path="/calendar" element={<Calendar />} />}
 {!onboarding&&<Route path="/appointments" element={<Appointments />} />}
 {!onboarding&&<Route path="/patients" element={<Patients />} />}
