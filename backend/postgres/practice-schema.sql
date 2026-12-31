@@ -10,4 +10,19 @@ CREATE TABLE IF NOT EXISTS practice_cases (
  UNIQUE(owner_id,appointment_date,appointment_hour)
 );
 INSERT INTO schema_versions(version) VALUES(7) ON CONFLICT DO NOTHING;
+-- Version 8 retains all existing rows; stage 0 denotes a patient awaiting a booking.
+DO $migration$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM schema_versions WHERE version=8) THEN
+  ALTER TABLE practice_cases DROP CONSTRAINT practice_cases_stage_check;
+  ALTER TABLE practice_cases ALTER COLUMN appointment_date DROP NOT NULL;
+  ALTER TABLE practice_cases ALTER COLUMN appointment_hour DROP NOT NULL;
+  ALTER TABLE practice_cases ADD CONSTRAINT practice_cases_stage_check CHECK(stage BETWEEN 0 AND 5);
+  ALTER TABLE practice_cases ADD CONSTRAINT practice_cases_schedule_check CHECK(
+    (stage=0 AND appointment_date IS NULL AND appointment_hour IS NULL)
+    OR (stage>=1 AND appointment_date IS NOT NULL AND appointment_hour IS NOT NULL));
+  INSERT INTO schema_versions(version) VALUES(8);
+ END IF;
+END;
+$migration$;
 COMMIT;

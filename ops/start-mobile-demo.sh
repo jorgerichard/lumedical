@@ -62,7 +62,7 @@ fi
 # Forward-only, idempotent migration. Run on both fresh and existing onboarding volumes.
 if [[ "$onboarding" == 1 ]];then
   PGPASSWORD="$owner_pw" psql -h 127.0.0.1 -U kine_admin -d kine_onboarding -v ON_ERROR_STOP=1 -f /app/backend/postgres/practice-schema.sql >/dev/null
-  PGPASSWORD="$owner_pw" psql -h 127.0.0.1 -U kine_admin -d kine_onboarding -v ON_ERROR_STOP=1 -c "GRANT SELECT,INSERT,UPDATE,DELETE ON practice_cases TO kine_app" >/dev/null
+  PGPASSWORD="$owner_pw" psql -h 127.0.0.1 -U kine_admin -d kine_onboarding -v ON_ERROR_STOP=1 -c "GRANT SELECT,INSERT,UPDATE ON practice_cases TO kine_app; REVOKE DELETE ON practice_cases FROM kine_app" >/dev/null
 fi
 unset owner_pw ADMIN_PASSWORD DEMO_ADMIN_PASSWORD DEMO_CLINICIAN_PASSWORD APP_DB_PASSWORD KINE_ADMIN_PASSWORD
 export DATABASE_URL="postgresql://kine_app:$app_pw@127.0.0.1:5432/$db_name"

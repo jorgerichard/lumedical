@@ -18,14 +18,15 @@ let step=Math.floor(Date.now()/30000);
 if(process.env.KINE_AFTER_RESTART==='1')step++;
 const sign=await req('POST','/api/auth/login',{email,password,otp:totpCode(decodeTotpSecret(secret),step)});
 assert.equal(sign.status,200);assert.ok(sign.cookie);assert.equal(sign.data.user.role,'admin');
-assert.deepEqual((await req('GET','/api/professionals',null,sign.cookie)).data,[]);
+assert.equal((await req('GET','/api/professionals',null,sign.cookie)).data[0].id,'fixture-professional');
 for(const path of ['/api/patients','/api/payments','/api/reports','/api/appointments'])assert.equal((await req('GET',path,null,sign.cookie)).status,403);
-const practice=await req('GET','/api/practice',null,sign.cookie);assert.equal(practice.status,200);
-if(process.env.KINE_AFTER_RESTART==='1'){assert.equal(practice.data.cases[0].stage,2);assert.equal(practice.data.cases[0].appointment_date,'2027-01-03');}
+const target='/api/practice/fixture-professional';const practice=await req('GET',target,null,sign.cookie);assert.equal(practice.status,200);
+if(process.env.KINE_AFTER_RESTART==='1'){assert.equal(practice.data.cases[0].stage,1);assert.equal(practice.data.cases[0].appointment_date,'2027-01-03');}
 else{
  assert.deepEqual(practice.data.cases,[]);
- assert.equal((await req('POST','/api/practice',{caseNo:1,action:'book',appointmentDate:'2027-01-03',appointmentHour:10},sign.cookie)).status,200);
- assert.equal((await req('POST','/api/practice',{caseNo:1,action:'care'},sign.cookie)).status,200);
+ assert.equal((await req('POST',target,{caseNo:1,action:'assign'},sign.cookie)).status,200);
+ assert.equal((await req('POST',target,{caseNo:1,action:'book',appointmentDate:'2027-01-03',appointmentHour:10},sign.cookie)).status,200);
+
 }
 assert.equal((await req('POST','/api/auth/logout',{},sign.cookie)).status,204);
 console.log('Isolated container onboarding PASS; synthetic practice and clinical denial; no real patient created');

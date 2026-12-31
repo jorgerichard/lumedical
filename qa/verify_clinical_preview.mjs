@@ -18,12 +18,14 @@ const fixture=createServer(async(req,res)=>{
    if(req.url==='/api/professionals')return res.end(JSON.stringify(role==='admin'?[{id:'fixture-pro',userId:'fixture-user',firstName:'Profesional',lastName:'Ficticio',rut:'88000100-1',correo:'fixture@example.invalid',role:'kinesiologo',accountStatus:'active'}]:[]));
    if(req.url==='/api/practice'||req.url==='/api/practice/fixture-pro'){
     if(!role){res.writeHead(401);return res.end('{}')}
+    const target=req.url.endsWith('fixture-pro'),key=target?'kinesiologo':role;
     if(req.method==='POST'){
      let raw='';for await(const part of req)raw+=part;
-     const b=JSON.parse(raw),stage={book:1,care:2,report:3,payment:4,confirm:5}[b.action];
-     records[role]=[{case_no:b.caseNo,stage,appointment_date:b.appointmentDate||'2027-01-03',appointment_hour:b.appointmentHour||10}];
+     const b=JSON.parse(raw),stage={assign:0,book:1,care:2,report:3,payment:4,confirm:5}[b.action];
+     if(['assign','book','confirm'].includes(b.action)&&role!=='admin'){res.writeHead(403);return res.end('{}')}
+     records[key]=[{case_no:b.caseNo,stage,appointment_date:stage?(b.appointmentDate||'2027-01-03'):null,appointment_hour:stage?(b.appointmentHour||10):null}];
     }
-    return res.end(JSON.stringify({cases:records[req.url.endsWith('fixture-pro')?'kinesiologo':role]||[]}));
+    return res.end(JSON.stringify({cases:records[key]||[],professional:target?{id:'fixture-pro',firstName:'Profesional',lastName:'Ficticio'}:null}));
    }
    res.writeHead(403);return res.end('{}');
  }
@@ -53,28 +55,29 @@ try{
  const wait=async expression=>{for(let i=0;i<80;i++){if(await evaluate(expression))return;await sleep(100)}throw Error('Timeout: '+expression)};
  const click=async label=>{const ok=await evaluate(`(()=>{const el=[...document.querySelectorAll('button,a')].find(x=>x.textContent.trim()===${JSON.stringify(label)}&&x.getBoundingClientRect().width>0);if(!el)return false;el.click();return true})()`);assert.ok(ok,label)};
  const navigate=async path=>{await command('Page.navigate',{url:origin+path});await sleep(150)};
+ const select=async(label,value)=>{assert.ok(await evaluate(`(()=>{const el=document.querySelector('select[aria-label="'+${JSON.stringify(label)}+'"]');if(!el)return false;el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('change',{bubbles:true}));return true})()`),label)};
  for(const width of [320,390,430,768,1280]){
   await command('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:width<=768});
-  role='admin';records.admin=[];await navigate('/dashboard');
-  await wait("document.body.innerText.includes('Ir a mi aplicación (prueba)')");
-  await click('Ir a mi aplicación (prueba)');
-  await wait("document.body.innerText.includes('Paciente de prueba 001')");
+  role='admin';records.kinesiologo=[];await navigate('/clinical-preview?module=pacientes');
+  await wait("document.querySelector('select[aria-label=\"Profesional a cargo\"]')?.options.length===2");
+  await select('Profesional a cargo','fixture-pro');
+  await wait("document.querySelector('select[aria-label=\"Nuevo paciente ficticio\"]')?.options.length===6");
+  await select('Nuevo paciente ficticio','1');await click('Asignar paciente de prueba');
+  await wait("document.body.innerText.includes('Estado del caso: Asignado · sin cita')");
+  await click('Ver agenda de prueba');await click('Agendar cita de prueba');
+  await wait("document.body.innerText.includes('Estado del caso: Pendiente')");
   assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth+1'),'viewport overflow '+width);
-  await click('Agendar cita de prueba');await wait("document.body.innerText.includes('Estado del caso: Pendiente')");await click('Ir a evolución');await click('Registrar atención de prueba');await wait("document.body.innerText.includes('Estado del caso: Atención registrada')");
+  role='kinesiologo';await navigate('/clinical-preview');await wait("document.body.innerText.includes('Estado del caso: Pendiente')");
+  assert.ok(await evaluate("document.body.innerText.includes('Agenda de solo lectura') && !document.body.innerText.includes('Agendar cita de prueba')"));
+  await click('Ir a evolución');await click('Registrar atención de prueba');await wait("document.body.innerText.includes('Estado del caso: Atención registrada')");
   await click('Ir a informes');await click('Cerrar informe de prueba');await wait("document.body.innerText.includes('Estado del caso: Informe de prueba cerrado')");await click('Ir a pagos');
-  await click('Registrar pago de prueba');await wait("document.body.innerText.includes('Estado del caso: Pago de prueba registrado')");await click('Confirmar pago de prueba');
-  await wait("document.body.innerText.includes('Pago de prueba confirmado')");
+  await click('Registrar pago de prueba');await wait("document.body.innerText.includes('Estado del caso: Pago de prueba registrado')");
+  assert.ok(await evaluate("!document.body.innerText.includes('Confirmar pago de prueba')"));
   assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth+1'),'flow overflow '+width);
-  await click('Volver a administración');
-  await wait("document.body.innerText.includes('Gestionar profesionales e invitaciones')");
-  console.log('ADMIN: viewport '+width+' px passed');
+  role='admin';await navigate('/clinical-preview?professional=fixture-pro&module=pagos');await wait("document.body.innerText.includes('Estado del caso: Pago de prueba registrado')");await click('Confirmar pago de prueba');await wait("document.body.innerText.includes('Estado del caso: Pago de prueba confirmado')");
+  console.log('ADMIN assignment + read-only professional agenda at '+width+' px passed');
  }
- role='kinesiologo';await navigate('/clinical-preview');await wait("document.body.innerText.includes('Paciente de prueba 001')");
- await wait("document.body.innerText.includes('Sin cita')");
- await click('Agendar cita de prueba');await wait("document.body.innerText.includes('Estado del caso: Pendiente')");await click('Ir a evolución');await click('Registrar atención de prueba');await wait("document.body.innerText.includes('Estado del caso: Atención registrada')");await click('Ir a informes');await click('Cerrar informe de prueba');await wait("document.body.innerText.includes('Estado del caso: Informe de prueba cerrado')");await click('Ir a pagos');await click('Registrar pago de prueba');
- await wait("document.body.innerText.includes('Estado del caso: Pago de prueba registrado')");assert.ok(await evaluate("!document.body.innerText.includes('Confirmar pago de prueba')"));
- await navigate('/clinical-preview?module=pagos');await wait("document.body.innerText.includes('Estado del caso: Pago de prueba registrado')");
- role='admin';await navigate('/professionals');await wait("document.body.innerText.includes('Ver perfil')");await click('Ver perfil');await wait("document.body.innerText.includes('Vista administrativa')");await click('Ver aplicación de prueba del profesional');await wait("document.body.innerText.includes('Vista del profesional seleccionado')");await wait("document.body.innerText.includes('Estado del caso: Pago de prueba registrado')");
+ role='admin';await navigate('/professionals');await wait("document.body.innerText.includes('Ver perfil')");await click('Ver perfil');await wait("document.body.innerText.includes('Vista administrativa')");await click('Ver aplicación de prueba del profesional');await wait("document.body.innerText.includes('Vista administrativa del profesional a cargo')");await wait("document.body.innerText.includes('Estado del caso: Pago de prueba confirmado')");
  role=null;await navigate('/clinical-preview');await wait("location.pathname==='/login' && document.body.innerText.includes('Iniciar Sesión')");
  assert.ok(apiCalls.every(p=>['/api/auth/profile','/api/practice','/api/practice/fixture-pro','/api/professionals'].includes(p)));
  console.log('Professional role, anonymous denial, only synthetic practice API requests passed');
