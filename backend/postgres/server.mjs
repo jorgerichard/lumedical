@@ -128,7 +128,7 @@ export function createServer({db,origin='http://127.0.0.1:3000',secureCookies=tr
    if(resource==='auth'&&id==='logout'&&method==='POST'){const raw=rawCookie(req);if(raw)await transaction(db,async()=>{const sess=await one(db,'SELECT userId FROM sessions WHERE tokenHash=? AND revokedAt IS NULL',tokenHash(raw));if(sess){await one(db,'SELECT id FROM users WHERE id=? FOR UPDATE',sess.userId);const result=await run(db,'UPDATE sessions SET revokedAt=now() WHERE tokenHash=? AND revokedAt IS NULL',tokenHash(raw));if(result.changes)await audit(db,{id:sess.userId},'logout','session',sess.userId)}});res.setHeader('Set-Cookie',cookie('',secureCookies,0));return reply(res,204,null)}
    const u=await authenticate(req,db);if(!['GET','HEAD'].includes(method))Object.assign(requestAuth.getStore(),{id:u.id,tokenHash:tokenHash(rawCookie(req))});
    if(resource==='auth'&&id==='profile'&&method==='GET')return reply(res,200,{user:u});
-   // Only fixed synthetic cases; no personal fields, clinical tables or payment provider.
+   // Synthetic intake/drafts only. Neither real clinical tables nor payment services are opened.
    if(onboarding&&resource==='practice'&&!sub){
     must(['admin','kinesiologo'].includes(u.role),403,'Acceso restringido');
     let owner=u.id,professionalInfo=null;
@@ -139,29 +139,63 @@ export function createServer({db,origin='http://127.0.0.1:3000',secureCookies=tr
      owner=professional.userId;
      professionalInfo={id:professional.id,firstName:professional.firstName,lastName:professional.lastName};
     }
-    const snapshot=async()=>all(db,'SELECT case_no,stage,appointment_date,appointment_hour FROM practice_cases WHERE owner_id=? ORDER BY case_no',owner);
+    const snapshot=async()=>all(db,'SELECT case_no,stage,appointment_date,appointment_hour,intake,evolution_note,revision FROM practice_cases WHERE owner_id=? ORDER BY case_no',owner);
+    const syntheticText=(v,max)=>{
+     const value=text(v,max);
+     // Basic identifier guard, NOT a guarantee that free text is anonymized.
+     must(!/@|(?:\b\d{1,2}[. ]?\d{3}[. ]?\d{3}[- ]?[0-9kK]\b)|(?:\b(?:\+?56[ -]?)?9[ -]?\d{4}[ -]?\d{4}\b)/u.test(value),400,'No ingreses RUT, correos ni teléfonos reales en el texto de prueba');
+     return value;
+    };
+    const parseIntake=(v,n)=>{
+     must(v&&typeof v==='object'&&!Array.isArray(v),400,'Completa la ficha de ingreso ficticia');
+     const keys=['name','address','rut','insurance','diagnosis','reason','medications'];
+     must(Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k)),400,'La ficha debe contener solo los campos de prueba');
+     const name=text(v.name,80),address=text(v.address,120),r=text(v.rut,15),insurance=text(v.insurance,30);
+     must(/^Paciente (?:de prueba|ficticio) [0-9]{1,3}$/i.test(name),400,'Nombre ficticio: Paciente de prueba 001');
+     must(/^(?:Calle|Dirección|Pasaje) (?:de prueba|ficticia|ficticio) [0-9]{1,4}$/i.test(address),400,'Dirección ficticia: Calle de prueba 123');
+     must(r==='00.000.00'+n+'-0',400,'Usa exclusivamente el RUT ficticio asignado al caso');
+     must(['Fonasa','Isapre','Particular','Otra','No informada'].includes(insurance),400,'Previsión inválida');
+     return {name,address,rut:r,insurance,diagnosis:syntheticText(v.diagnosis,400),reason:syntheticText(v.reason,600),medications:syntheticText(v.medications,600)};
+    };
     if(method==='GET')return reply(res,200,{cases:await snapshot(),professional:professionalInfo});
     if(method==='POST'){
      const b=await body(req);
-     const allowed=['caseNo','action','appointmentDate','appointmentHour'];
-     must(Object.keys(b).every(k=>allowed.includes(k)),400,'La práctica no admite datos personales ni texto libre');
+     const allowed=['caseNo','action','appointmentDate','appointmentHour','intake','evolutionNote','revision','syntheticConfirmed'];
+     must(Object.keys(b).every(k=>allowed.includes(k)),400,'Campos de prueba inválidos');
      must(Number.isInteger(b.caseNo)&&b.caseNo>=1&&b.caseNo<=5,400,'Caso de prueba inválido');
-     must(['assign','book','care','report','payment','confirm'].includes(b.action),400,'Acción inválida');
-     if(['assign','book','confirm'].includes(b.action))admin(u);
+     must(['assign','book','intake','care','edit-care','report','payment','confirm'].includes(b.action),400,'Acción inválida');
+     if(['assign','book','intake','confirm'].includes(b.action))admin(u);
      if(b.action==='assign')must(id,400,'Selecciona el profesional a cargo');
-     if(id)must(['assign','book','confirm'].includes(b.action),403,'Vista administrativa: asignación, agenda y confirmación de pagos');
+     if(id)must(['assign','book','intake','confirm'].includes(b.action),403,'Vista administrativa: asignación, agenda, ficha y confirmación de pagos');
      if(b.action!=='book')must(b.appointmentDate===undefined&&b.appointmentHour===undefined,400,'Datos de agenda no modificables');
+     const intakeAction=['book','intake'].includes(b.action),noteAction=['care','edit-care'].includes(b.action);
+     const hasRevision=intakeAction||noteAction||b.action==='report';
+     must(intakeAction||b.intake===undefined,400,'Ficha no permitida en esta acción');
+     must(noteAction||b.evolutionNote===undefined,400,'Evolución no permitida en esta acción');
+     if(intakeAction||noteAction)must(b.syntheticConfirmed===true,400,'Confirma que los datos son ficticios');
+     else must(b.syntheticConfirmed===undefined,400,'Confirmación no válida para esta acción');
+     if(hasRevision)must(Number.isInteger(b.revision)&&b.revision>=0,400,'Actualiza los datos antes de guardar');
+     else must(b.revision===undefined,400,'Revisión no permitida para esta acción');
+     const intake=intakeAction?parseIntake(b.intake,b.caseNo):null;
+     const note=noteAction?syntheticText(b.evolutionNote,4000):null;
      const cases=await transaction(db,async()=>{
-      if(id&&['assign','book'].includes(b.action))must(await one(db,'SELECT u.id FROM professionals p JOIN users u ON u.id=p.userId WHERE p.id=? AND u.id=? AND u.role=? AND u.active=1 FOR UPDATE OF u',id,owner,'kinesiologo'),409,'El profesional debe estar activo');
+      if(id&&['assign','book','intake'].includes(b.action))must(await one(db,'SELECT u.id FROM professionals p JOIN users u ON u.id=p.userId WHERE p.id=? AND u.id=? AND u.role=? AND u.active=1 FOR UPDATE OF u',id,owner,'kinesiologo'),409,'El profesional debe estar activo');
       if(b.action==='assign'){
        await run(db,'INSERT INTO practice_cases(owner_id,case_no,stage,appointment_date,appointment_hour) VALUES(?,?,0,NULL,NULL)',owner,b.caseNo);
       }else if(b.action==='book'){
        const d=date(b.appointmentDate),h=b.appointmentHour;
        must(Number.isInteger(h)&&h>=8&&h<=18,400,'Hora de prueba inválida');
-       must((await run(db,'UPDATE practice_cases SET stage=1,appointment_date=?,appointment_hour=? WHERE owner_id=? AND case_no=? AND stage=0',d,h,owner,b.caseNo)).changes===1,409,'Debe existir un paciente asignado y sin cita');
+       must((await run(db,'UPDATE practice_cases SET stage=1,appointment_date=?,appointment_hour=?,intake=?::jsonb,revision=revision+1 WHERE owner_id=? AND case_no=? AND stage=0 AND revision=?',d,h,JSON.stringify(intake),owner,b.caseNo,b.revision)).changes===1,409,'Debe existir un paciente asignado sin cita; actualiza los datos');
+      }else if(b.action==='intake'){
+       must((await run(db,'UPDATE practice_cases SET intake=?::jsonb,revision=revision+1 WHERE owner_id=? AND case_no=? AND stage IN (1,2) AND revision=?',JSON.stringify(intake),owner,b.caseNo,b.revision)).changes===1,409,'Ficha cerrada o modificada; actualiza los datos');
+      }else if(noteAction){
+       const expected=b.action==='care'?1:2;
+       must((await run(db,'UPDATE practice_cases SET evolution_note=?,stage=2,revision=revision+1 WHERE owner_id=? AND case_no=? AND stage=? AND revision=?',note,owner,b.caseNo,expected,b.revision)).changes===1,409,'Evolución cerrada o modificada; actualiza antes de continuar');
+      }else if(b.action==='report'){
+       must((await run(db,'UPDATE practice_cases SET stage=3,revision=revision+1 WHERE owner_id=? AND case_no=? AND stage=2 AND evolution_note IS NOT NULL AND revision=?',owner,b.caseNo,b.revision)).changes===1,409,'Guarda la evolución antes de cerrar el informe; si cambió, actualiza');
       }else{
-       const expected={care:1,report:2,payment:3,confirm:4}[b.action];
-       must((await run(db,'UPDATE practice_cases SET stage=? WHERE owner_id=? AND case_no=? AND stage=?',expected+1,owner,b.caseNo,expected)).changes===1,409,'Estado de prueba cambió; actualiza antes de continuar');
+       const expected={payment:3,confirm:4}[b.action];
+       must((await run(db,'UPDATE practice_cases SET stage=?,revision=revision+1 WHERE owner_id=? AND case_no=? AND stage=?',expected+1,owner,b.caseNo,expected)).changes===1,409,'Estado de prueba cambió; actualiza antes de continuar');
       }
       await audit(db,u,'practice_'+b.action,'practice_case',owner+':'+b.caseNo);
       return snapshot();

@@ -25,4 +25,9 @@ BEGIN
  END IF;
 END;
 $migration$;
+-- Version 9 adds synthetic intake/draft fields without touching existing clinical tables.
+ALTER TABLE practice_cases ADD COLUMN IF NOT EXISTS intake JSONB;
+ALTER TABLE practice_cases ADD COLUMN IF NOT EXISTS evolution_note TEXT;
+ALTER TABLE practice_cases ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 0;
+INSERT INTO schema_versions(version) VALUES(9) ON CONFLICT DO NOTHING;
 COMMIT;

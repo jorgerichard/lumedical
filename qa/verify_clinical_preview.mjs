@@ -21,9 +21,9 @@ const fixture=createServer(async(req,res)=>{
     const target=req.url.endsWith('fixture-pro'),key=target?'kinesiologo':role;
     if(req.method==='POST'){
      let raw='';for await(const part of req)raw+=part;
-     const b=JSON.parse(raw),stage={assign:0,book:1,care:2,report:3,payment:4,confirm:5}[b.action];
+     const b=JSON.parse(raw),prior=records[key]?.[0],stage={assign:0,book:1,care:2,'edit-care':2,report:3,payment:4,confirm:5,intake:prior?.stage}[b.action];
      if(['assign','book','confirm'].includes(b.action)&&role!=='admin'){res.writeHead(403);return res.end('{}')}
-     records[key]=[{case_no:b.caseNo,stage,appointment_date:stage?(b.appointmentDate||'2027-01-03'):null,appointment_hour:stage?(b.appointmentHour||10):null}];
+     records[key]=[{case_no:b.caseNo,stage,appointment_date:stage?(b.appointmentDate||'2027-01-03'):null,appointment_hour:stage?(b.appointmentHour||10):null,revision:(prior?.revision??-1)+1,intake:b.intake??prior?.intake??null,evolution_note:b.evolutionNote??prior?.evolution_note??null}];
     }
     return res.end(JSON.stringify({cases:records[key]||[],professional:target?{id:'fixture-pro',firstName:'Profesional',lastName:'Ficticio'}:null}));
    }
@@ -54,6 +54,8 @@ try{
  const evaluate=async expression=>(await command('Runtime.evaluate',{expression,returnByValue:true})).result.value;
  const wait=async expression=>{for(let i=0;i<80;i++){if(await evaluate(expression))return;await sleep(100)}throw Error('Timeout: '+expression)};
  const click=async label=>{const selector=`[...document.querySelectorAll('button,a')].find(x=>x.textContent.trim()===${JSON.stringify(label)}&&x.getBoundingClientRect().width>0&&!x.disabled)`;await wait(`Boolean(${selector})`);const ok=await evaluate(`(()=>{const el=${selector};if(!el)return false;el.click();return true})()`);assert.ok(ok,label)};
+ const confirm=async()=>{await wait("document.querySelector('input[aria-label=\"Confirmo datos ficticios\"]')!==null");assert.ok(await evaluate(`(()=>{const el=document.querySelector('input[aria-label="Confirmo datos ficticios"]');el.click();return true})()`))};
+ const fillNote=async value=>{await wait("document.querySelector('textarea[aria-label=\"Evolución de prueba\"]')!==null");assert.ok(await evaluate(`(()=>{const el=document.querySelector('textarea[aria-label="Evolución de prueba"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event('input',{bubbles:true}));return true})()`))};
  const navigate=async path=>{await command('Page.navigate',{url:origin+path});await sleep(150)};
  const select=async(label,value)=>{assert.ok(await evaluate(`(()=>{const el=document.querySelector('select[aria-label="'+${JSON.stringify(label)}+'"]');if(!el)return false;el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('change',{bubbles:true}));return true})()`),label)};
  for(const width of [320,390,430,768,1280]){
@@ -67,13 +69,13 @@ try{
   await wait("document.querySelector('select[aria-label=\"Nuevo paciente ficticio\"]')?.options.length===5");
   await click('Asignar paciente de prueba');await wait("document.body.innerText.includes('asignado correctamente')");
   await wait("document.body.innerText.includes('Estado del caso: Asignado · sin cita')");
-  await click('Agendar ahora');await click('Agendar cita de prueba');
+  await click('Agendar ahora');await confirm();await click('Agendar cita de prueba');
   await wait("document.body.innerText.includes('Estado del caso: Pendiente')");
   assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth+1'),'viewport overflow '+width);
   role='kinesiologo';await navigate('/clinical-preview');await wait("document.body.innerText.includes('Estado del caso: Pendiente')");
   assert.ok(await evaluate("document.body.innerText.includes('Agenda de solo lectura') && !document.body.innerText.includes('Agendar cita de prueba')"));
-  await click('Ir a evolución');await click('Registrar atención de prueba');await wait("document.body.innerText.includes('Estado del caso: Atención registrada')");
-  await click('Ir a informes');await click('Cerrar informe de prueba');await wait("document.body.innerText.includes('Estado del caso: Informe de prueba cerrado')");await click('Ir a pagos');
+  await click('Ir a evolución');await fillNote('Evolución inicial ficticia');await confirm();await click('Registrar atención de prueba');await wait("document.body.innerText.includes('Estado del caso: Atención registrada')");
+  await fillNote('Evolución ficticia revisada');await confirm();await click('Guardar cambios de evolución');await wait("document.querySelector('textarea[aria-label=\"Evolución de prueba\"]')?.value==='Evolución ficticia revisada'");await click('Ir a informes');await wait("document.body.innerText.includes('Evolución ficticia revisada')");await click('Cerrar informe de prueba');await wait("document.body.innerText.includes('Estado del caso: Informe de prueba cerrado')");await click('Ir a pagos');
   await click('Registrar pago de prueba');await wait("document.body.innerText.includes('Estado del caso: Pago de prueba registrado')");
   assert.ok(await evaluate("!document.body.innerText.includes('Confirmar pago de prueba')"));
   assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth+1'),'flow overflow '+width);

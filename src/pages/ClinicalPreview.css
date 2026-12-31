@@ -26,3 +26,15 @@
 .practice-success{display:grid;gap:10px;border-radius:12px;border:1px solid #9cd5bc;background:#e4f5e9;color:#155b3b;padding:12px;line-height:1.5;overflow-wrap:anywhere}
 .practice-success .dashboard-refresh{justify-self:start}
 @media(max-width:640px){.practice-assignment{padding:14px}.practice-assignment label{max-width:100%}.practice-assignment select{min-width:0;max-width:100%}}
+.practice-clinical-form{display:grid;gap:12px;padding:15px;border-radius:12px;background:#f7fbfb;border:1px solid #b9d8d9;min-width:0}
+.practice-clinical-form label{max-width:none}
+.practice-clinical-form textarea{box-sizing:border-box;font:inherit;font-size:16px;width:100%;min-height:90px;padding:10px;border:1px solid #b5d4d6;border-radius:9px;resize:vertical;color:#173e45;background:#fff}
+.practice-clinical-form input,.practice-clinical-form select{font-size:16px}
+.practice-clinical-form .practice-confirm{display:flex;align-items:flex-start;gap:8px;font-weight:500}
+.practice-clinical-form .practice-confirm input{width:20px;min-height:20px;height:20px;flex-shrink:0;margin-top:3px}
+.practice-clinical-form .btn-primary{width:100%;background:#14606a}
+.practice-clinical-form .btn-primary:disabled{opacity:.55;cursor:not-allowed}
+.practice-intake-summary dl{display:grid;gap:9px;margin:0;min-width:0}
+.practice-intake-summary dt{font-weight:700;color:#285764}
+.practice-intake-summary dd{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.practice-note-text{white-space:pre-wrap;overflow-wrap:anywhere}
