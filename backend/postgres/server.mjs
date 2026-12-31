@@ -137,18 +137,21 @@ export function createServer({db,origin='http://127.0.0.1:3000',secureCookies=tr
     const isAdmin=u.role==='admin',prof=await professionalFor(db,u);
     const scope=(alias='p')=>isAdmin?'':' AND '+alias+'.professional_id=?';
     const args=isAdmin?[]:[prof??''];
-    const patient=(pid)=>one(db,'SELECT * FROM clinical_candidate.patients p WHERE p.id=?'+scope(),pid,...args);
-    const visit=(aid,locked=false)=>one(db,'SELECT a.*,p.name,p.rut,p.address,p.insurance,p.diagnosis,p.reason,p.medications FROM clinical_candidate.appointments a JOIN clinical_candidate.patients p ON p.id=a.patient_id WHERE a.id=?'+scope('a')+(locked?' FOR UPDATE OF a':''),aid,...args);
+    // Administrative intake may write the seven fields, but routine scheduling never reads clinical text.
+    const schedulingPatient='p.id,p.name,p.address,p.professional_id';
+    const patient=(pid)=>one(db,'SELECT '+(isAdmin?schedulingPatient:'p.*')+' FROM clinical_candidate.patients p WHERE p.id=?'+scope(),pid,...args);
+    const visit=(aid,locked=false)=>one(db,'SELECT a.*,p.name'+(isAdmin?'':',p.rut,p.address,p.insurance,p.diagnosis,p.reason,p.medications')+' FROM clinical_candidate.appointments a JOIN clinical_candidate.patients p ON p.id=a.patient_id WHERE a.id=?'+scope('a')+(locked?' FOR UPDATE OF a':''),aid,...args);
     const noExtras=(b,keys)=>must(Object.keys(b).every(k=>keys.includes(k)),400,'Campos no reconocidos');
     if(method==='GET'&&!sub&&id==='patients'){
-     const records=await all(db,'SELECT p.*,pr.firstName AS professionalFirstName,pr.lastName AS professionalLastName FROM clinical_candidate.patients p JOIN professionals pr ON pr.id=p.professional_id WHERE true'+scope()+' ORDER BY p.registered_at DESC',...args);
+     const records=await all(db,'SELECT '+(isAdmin?schedulingPatient:'p.*')+',pr.firstName AS professionalFirstName,pr.lastName AS professionalLastName FROM clinical_candidate.patients p JOIN professionals pr ON pr.id=p.professional_id WHERE true'+scope()+' ORDER BY p.registered_at DESC',...args);
      await audit(db,u,'clinical_lab_read','patient','list');return reply(res,200,records);
     }
     if(method==='GET'&&!sub&&id==='appointments'){
-     const records=await all(db,'SELECT a.*,p.name AS patientName, (SELECT notes FROM clinical_candidate.evolution_versions e WHERE e.appointment_id=a.id ORDER BY e.revision DESC LIMIT 1) AS latest_note FROM clinical_candidate.appointments a JOIN clinical_candidate.patients p ON p.id=a.patient_id WHERE true'+scope('a')+' ORDER BY a.appointment_date,a.appointment_time',...args);
+     const records=await all(db,'SELECT a.*,p.name AS patientName'+(isAdmin?'':', (SELECT notes FROM clinical_candidate.evolution_versions e WHERE e.appointment_id=a.id ORDER BY e.revision DESC LIMIT 1) AS latest_note')+' FROM clinical_candidate.appointments a JOIN clinical_candidate.patients p ON p.id=a.patient_id WHERE true'+scope('a')+' ORDER BY a.appointment_date,a.appointment_time',...args);
      await audit(db,u,'clinical_lab_read','appointment','list');return reply(res,200,records);
     }
     if(method==='GET'&&id==='reports'&&sub){
+     must(!isAdmin,403,'El informe clínico corresponde al profesional tratante asignado');
      const a=await visit(sub);must(a,404,'Atención no encontrada');
      const r=await one(db,'SELECT * FROM clinical_candidate.epicrises WHERE appointment_id=?',sub);must(r,404,'Informe no encontrado');
      await audit(db,u,'clinical_lab_read','report',sub);return reply(res,200,r);

@@ -31,11 +31,16 @@ test('isolated production candidate: intake, role-scoped agenda, history and epi
  const first=await req('POST',p,intake(1,'p1'),admin);assert.equal(first.status,201);
  const second=await req('POST',p,intake(2,'p2'),admin);assert.equal(second.status,201);
  assert.equal((await req('POST',p,intake(1,'p2'),admin)).status,409);
+ const privateFields=['rut','insurance','diagnosis','reason','medications','latest_note','notes','snapshot'];
+ const assertRedacted=row=>{for(const field of privateFields)assert.equal(Object.hasOwn(row,field),false,'unexpected admin field '+field)};
+ assertRedacted(first.data);assertRedacted(second.data);
+ const adminPatients=await req('GET',p,null,admin);assert.equal(adminPatients.status,200);assert.equal(adminPatients.data.length,2);adminPatients.data.forEach(assertRedacted);
+ const assignedPatients=await req('GET',p,null,pro);assert.equal(assignedPatients.data[0].diagnosis,'Diagnóstico sintético');assert.equal(assignedPatients.data[0].medications,'No informados');
  assert.deepEqual((await req('GET',p,null,pro)).data.map(x=>x.id),[first.data.id]);
  assert.deepEqual((await req('GET',p,null,other)).data.map(x=>x.id),[second.data.id]);
  const book={patientId:first.data.id,appointmentDate:'2027-01-03',appointmentTime:'10:00',duration:45};
  assert.equal((await req('POST',a,book,pro)).status,403);
- const b=await req('POST',a,book,admin);assert.equal(b.status,201);
+ const b=await req('POST',a,book,admin);assert.equal(b.status,201);assertRedacted(b.data);
  assert.equal((await req('POST',a,{...book,appointmentTime:'10:30'},admin)).status,409);
  assert.deepEqual((await req('GET',a,null,other)).data,[]);
  const path='/clinical-lab/evolutions/'+b.data.id,report='/clinical-lab/reports/'+b.data.id;
@@ -49,6 +54,10 @@ test('isolated production candidate: intake, role-scoped agenda, history and epi
  assert.equal((await req('POST',path,{notes:'Nota cerrada',revision:2},pro)).status,409);
  assert.equal((await req('GET',report,null,other)).status,404);
  const sealed=await req('GET',report,null,pro);assert.equal(sealed.status,200);assert.equal(sealed.data.snapshot.notes,'Nota sintética corregida');
+ assert.equal((await req('GET',report,null,admin)).status,403);
+ assert.equal((await req('GET','/clinical-lab/reports/nonexistent',null,admin)).status,403);
+ const adminAgenda=await req('GET',a,null,admin);assert.equal(adminAgenda.status,200);assert.equal(adminAgenda.data[0].id,b.data.id);adminAgenda.data.forEach(assertRedacted);
+ const proAgenda=await req('GET',a,null,pro);assert.equal(proAgenda.data[0].latest_note,'Nota sintética corregida');
  assert.equal((await db.query('SELECT count(*)::int AS n FROM clinical_candidate.evolution_versions')).rows[0].n,2);
  await assert.rejects(db.query('UPDATE clinical_candidate.evolution_versions SET notes=$1',['forbidden']));
  // Existing live clinical route is still denied, even in the candidate.
