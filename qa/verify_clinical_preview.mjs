@@ -53,7 +53,7 @@ try{
  const command=(method,params={})=>new Promise((r,j)=>{const id=++seq;callbacks.set(id,d=>d.error?j(Error(d.error.message)):r(d.result));ws.send(JSON.stringify({id,method,params}))});
  const evaluate=async expression=>(await command('Runtime.evaluate',{expression,returnByValue:true})).result.value;
  const wait=async expression=>{for(let i=0;i<80;i++){if(await evaluate(expression))return;await sleep(100)}throw Error('Timeout: '+expression)};
- const click=async label=>{const ok=await evaluate(`(()=>{const el=[...document.querySelectorAll('button,a')].find(x=>x.textContent.trim()===${JSON.stringify(label)}&&x.getBoundingClientRect().width>0);if(!el)return false;el.click();return true})()`);assert.ok(ok,label)};
+ const click=async label=>{const selector=`[...document.querySelectorAll('button,a')].find(x=>x.textContent.trim()===${JSON.stringify(label)}&&x.getBoundingClientRect().width>0&&!x.disabled)`;await wait(`Boolean(${selector})`);const ok=await evaluate(`(()=>{const el=${selector};if(!el)return false;el.click();return true})()`);assert.ok(ok,label)};
  const navigate=async path=>{await command('Page.navigate',{url:origin+path});await sleep(150)};
  const select=async(label,value)=>{assert.ok(await evaluate(`(()=>{const el=document.querySelector('select[aria-label="'+${JSON.stringify(label)}+'"]');if(!el)return false;el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('change',{bubbles:true}));return true})()`),label)};
  for(const width of [320,390,430,768,1280]){
