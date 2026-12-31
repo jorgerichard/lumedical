@@ -20,7 +20,19 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U kine_fixture -d kine_clinical_lab"
           --health-interval 5s --health-timeout 3s --health-retries 12
+      recovery:
+        image: postgres:16
+        env:
+          POSTGRES_USER: kine_fixture
+          POSTGRES_PASSWORD: fixture-ci-only
+          POSTGRES_DB: kine_recovery_seed
+        ports: [5433:5432]
+        options: >-
+          --health-cmd "pg_isready -U kine_fixture -d kine_recovery_seed"
+          --health-interval 5s --health-timeout 3s --health-retries 12
     env:
+      KT_CLINICAL_RECOVERY_LAB: '1'
+      TEST_CLINICAL_RECOVERY_URL: postgresql://kine_fixture:fixture-ci-only@127.0.0.1:5433/kine_clinical_lab
       TEST_CLINICAL_CANDIDATE_URL: postgresql://kine_fixture:fixture-ci-only@127.0.0.1:5432/kine_clinical_lab
     steps:
       - uses: actions/checkout@v4
@@ -29,10 +41,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Clinical candidate API and isolation
+      - name: Clinical candidate API, isolation, backup and recovery
+        env:
+          KT_CLINICAL_SOURCE_CONTAINER: ${{ job.services.postgres.id }}
+          KT_CLINICAL_RECOVERY_CONTAINER: ${{ job.services.recovery.id }}
         run: |
           (cd backend/postgres && npm ci --ignore-scripts --no-audit --no-fund)
-          node --test qa/clinical-candidate.test.mjs
+          node --test ops/backup-crypto.test.mjs qa/clinical-candidate.test.mjs
       - name: Check candidate and existing preview builds
         run: |
           npm ci --ignore-scripts --no-audit --no-fund

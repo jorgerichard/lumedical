@@ -9,6 +9,9 @@ La rama candidata es un laboratorio distinto de la versión publicada. Aunque lo
 4. Cierra una epicrisis con instantánea inmutable de la ficha y última versión, fecha y autor. No es firma electrónica ni documento clínico aprobado todavía.
 5. La versión clínica publicada permanecerá deshabilitada hasta aprobar los controles de liberación.
 
+## Ensayo automatizado de continuidad (laboratorio)
+CI levanta dos servicios PostgreSQL 16 separados. El escenario usa los dos pacientes sintéticos, una cita, dos versiones de evolución y una epicrisis cerrada. La copia lógica se cifra con AES-256-GCM y clave efímera; se simula una segunda copia en el runner, se comprueba el rechazo de clave errónea y ciphertext alterado, y se restaura exclusivamente en el segundo contenedor nuevo. Se comparan contenido y conteos (sin imprimir fichas), auditoría y relaciones. Se revocan sesiones restauradas, se prueba que los profesionales recuperan sus propias fichas con reautenticación y que el informe sellado y las versiones permanecen inmutables. El origen no se conmuta. No es respaldo operativo ni demuestra almacenamiento externo, periodicidad, custodia de claves, retención o recuperación de una región real: esas condiciones siguen pendientes.
+
 ## Lista de aceptación antes de tratar datos reales
 - [ ] Responsable del tratamiento identificado; aviso de privacidad y base jurídica para atención, derechos y conservación; revisión por profesional competente en normativa chilena.
 - [ ] Contrato de encargado de tratamiento y garantías para la región/transferencias internacionales del alojamiento y respaldos.

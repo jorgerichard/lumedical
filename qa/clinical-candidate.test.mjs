@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {randomBytes} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {openDb,createServer,createUser} from '../backend/postgres/server.mjs';
 import {decodeTotpSecret,totpCode} from '../backend/postgres/admin-totp.mjs';
 
@@ -65,5 +67,28 @@ test('isolated production candidate: intake, role-scoped agenda, history and epi
  const fallback=createServer({db,onboarding:true,adminTotpSecret:secret,secureCookies:false});
  await new Promise(r=>fallback.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>fallback.close(r)));
  const denied=await fetch('http://127.0.0.1:'+fallback.address().port+'/api/clinical-lab/patients',{headers:{Cookie:admin}});assert.equal(denied.status,403);
+ // CI restores into a separate PostgreSQL service, with the source left intact.
+ if(process.env.GITHUB_ACTIONS==='true'){
+  assert.equal(process.env.KT_CLINICAL_RECOVERY_LAB,'1');
+  assert.equal(new URL(process.env.TEST_CLINICAL_RECOVERY_URL).pathname,'/kine_clinical_lab');
+  assert.notEqual(new URL(url).port,new URL(process.env.TEST_CLINICAL_RECOVERY_URL).port);
+  execFileSync('bash',[fileURLToPath(new URL('../ops/clinical-recovery-ci.sh',import.meta.url))],{stdio:'inherit',timeout:120000});
+  const recovered=await openDb(process.env.TEST_CLINICAL_RECOVERY_URL,{migrate:false});t.after(()=>recovered.end());
+  await assert.rejects(recovered.query('UPDATE clinical_candidate.evolution_versions SET notes=$1',['forbidden']));
+  await assert.rejects(recovered.query('DELETE FROM clinical_candidate.epicrises'));
+  const recoveryServer=createServer({db:recovered,onboarding:true,adminTotpSecret:secret,secureCookies:false,clinicalLab:true});
+  await new Promise(r=>recoveryServer.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>recoveryServer.close(r)));
+  const recoveryBase='http://127.0.0.1:'+recoveryServer.address().port+'/api';
+  const request=async(method,path,b,cookie)=>{const r=await fetch(recoveryBase+path,{method,headers:{Origin:origin,'Content-Type':'application/json','X-Kine-Request':'1',...(cookie?{Cookie:cookie}:{})},...(b?{body:JSON.stringify(b)}:{})});return {status:r.status,data:r.status===204?null:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}};
+  for(const stale of [admin,pro,other])assert.equal((await request('GET',p,null,stale)).status,401);
+  const renewed=await request('POST','/auth/login',{email:users[1].email,password});assert.equal(renewed.status,200);assert.ok(renewed.cookie);
+  const renewedOther=await request('POST','/auth/login',{email:users[2].email,password});assert.equal(renewedOther.status,200);
+  assert.deepEqual((await request('GET',p,null,renewed.cookie)).data.map(x=>x.id),[first.data.id]);
+  assert.deepEqual((await request('GET',p,null,renewedOther.cookie)).data.map(x=>x.id),[second.data.id]);
+  assert.equal((await request('GET',report,null,renewedOther.cookie)).status,404);
+  const restoredReport=await request('GET',report,null,renewed.cookie);assert.equal(restoredReport.status,200);assert.deepEqual(restoredReport.data.snapshot,sealed.data.snapshot);
+  assert.equal((await request('POST',path,{notes:'No modificar historial',revision:2},renewed.cookie)).status,409);
+  assert.equal((await req('GET',p,null,pro)).status,200);
+ }
 });
 function fakeRut(n){let s=0,m=2;for(const c of String(n).split('').reverse()){s+=Number(c)*m;m=m===7?2:m+1}const d=11-s%11;return n+'-'+(d===11?'0':d===10?'K':d)}
