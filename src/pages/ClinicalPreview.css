@@ -17,3 +17,12 @@
 .clinical-preview-module input,.clinical-preview-module select{width:100%;max-width:100%;box-sizing:border-box;padding:10px;border:1px solid #b5d4d6;border-radius:9px;min-height:44px;background:#fff;color:#173e45;font:inherit}
 
 .practice-agenda{display:grid;gap:8px}.practice-agenda button{text-align:left;max-width:100%;overflow-wrap:anywhere;justify-self:stretch}
+.compact-practice-note{font-size:13px;padding:10px 12px}
+.practice-assignment{background:#f9fdfc;border:2px solid #b9ded7;gap:12px;min-width:0}
+.practice-assignment label{max-width:none}
+.practice-assignment select{font-size:16px}
+.practice-assignment .btn-primary{width:100%;background:#14606a;line-height:1.4;text-align:center}
+.practice-assignment .btn-primary:disabled{opacity:.55;cursor:not-allowed}
+.practice-success{display:grid;gap:10px;border-radius:12px;border:1px solid #9cd5bc;background:#e4f5e9;color:#155b3b;padding:12px;line-height:1.5;overflow-wrap:anywhere}
+.practice-success .dashboard-refresh{justify-self:start}
+@media(max-width:640px){.practice-assignment{padding:14px}.practice-assignment label{max-width:100%}.practice-assignment select{min-width:0;max-width:100%}}

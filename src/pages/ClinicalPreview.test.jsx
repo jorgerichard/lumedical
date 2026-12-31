@@ -17,9 +17,9 @@ async function click(label){const b=[...container.querySelectorAll('button')].fi
 async function select(label,value){const el=container.querySelector('select[aria-label="'+label+'"]');expect(el).toBeTruthy();await act(async()=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}))})}
 test('ADMIN asigna paciente al profesional elegido y agenda posteriormente',async()=>{
  await render('a','admin','/clinical-preview?module=pacientes');expect(container.textContent).toContain('Selecciona un profesional a cargo');
- await select('Profesional a cargo','p');await select('Nuevo paciente ficticio','1');await click('Asignar paciente de prueba');
+ await select('Profesional a cargo','p');await click('Asignar paciente de prueba');expect(container.textContent).toContain('asignado correctamente');
  expect(updatePractice).toHaveBeenCalledWith('p',{caseNo:1,action:'assign'});expect(container.textContent).toContain('Responsable: Profesional Prueba');
- await click('Agenda');await click('Agendar cita de prueba');expect(updatePractice).toHaveBeenLastCalledWith('p',expect.objectContaining({caseNo:1,action:'book'}));expect(container.textContent).toContain('Estado del caso: Pendiente');
+ await click('Agendar ahora');await click('Agendar cita de prueba');expect(updatePractice).toHaveBeenLastCalledWith('p',expect.objectContaining({caseNo:1,action:'book'}));expect(container.textContent).toContain('Estado del caso: Pendiente');
  await render('b','kinesiologo');expect(container.textContent).toContain('Agenda de solo lectura');expect(container.textContent).toContain('Estado del caso: Pendiente');expect(container.textContent).not.toContain('Agendar cita de prueba');
 });
 test('profesional solo ve pacientes asignados, sin agendar o asignar',async()=>{
@@ -32,4 +32,11 @@ test('profesional documenta atención asignada y ADMIN confirma su pago',async()
 });
 test('aislamiento entre cuentas y sin texto libre',async()=>{
  db.b=[row(1,0)];await render('c','kinesiologo');expect(container.textContent).toContain('Aún no tienes pacientes asignados');expect(container.textContent).not.toContain('Paciente de prueba 001');await render('b','kinesiologo','/clinical-preview?professional=p');expect(container.textContent).toContain('Acceso restringido');expect(container.querySelector('textarea,input[type=text]')).toBeNull();
+});
+test('invitaciones pendientes visibles pero no se pueden asignar pacientes',async()=>{
+ getProfessionals.mockResolvedValue({data:[{id:'pending',userId:null,firstName:'Pendiente',lastName:'Prueba',accountStatus:'invited'}]});
+ await render('a','admin','/clinical-preview?module=pacientes');
+ expect(container.textContent).toContain('No hay profesionales activos');
+ const option=container.querySelector('option[value=pending]');expect(option.disabled).toBe(true);
+ expect(container.textContent).not.toContain('Asignar paciente de prueba');
 });

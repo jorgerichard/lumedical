@@ -1,0 +1,11 @@
+.kt-main .onboarding-home{display:grid;gap:20px;max-width:760px;padding:clamp(16px,4vw,30px);margin-inline:auto}
+.onboarding-home header{display:grid;gap:9px}
+.kt-main .onboarding-home h2,.kt-main .onboarding-home p{margin:0;line-height:1.45;overflow-wrap:anywhere}
+.onboarding-kicker{font-size:13px;font-weight:800;letter-spacing:.04em;color:#427c85;text-transform:uppercase}
+.onboarding-home-links{display:grid;grid-template-columns:1fr;gap:12px;min-width:0}
+.onboarding-link{box-sizing:border-box;display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none;min-width:0;width:100%;min-height:52px;padding:12px 15px;border:1px solid #bddadc;background:#f4fbfa;color:#145763;border-radius:12px;font-weight:700;line-height:1.35;white-space:normal;overflow-wrap:anywhere}
+.onboarding-link:hover,.onboarding-link:focus-visible{background:#deefed;outline:2px solid #287782;outline-offset:2px}
+.onboarding-link.onboarding-primary{background:#14606a;color:white;border-color:#14606a}
+.onboarding-link.onboarding-primary:hover{background:#124f57}
+.onboarding-profile,.onboarding-home-note{border-radius:12px;padding:12px 14px;background:#eef6f7;color:#24545e}
+.onboarding-home-note{font-size:13px}

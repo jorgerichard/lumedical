@@ -58,13 +58,16 @@ try{
  const select=async(label,value)=>{assert.ok(await evaluate(`(()=>{const el=document.querySelector('select[aria-label="'+${JSON.stringify(label)}+'"]');if(!el)return false;el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('change',{bubbles:true}));return true})()`),label)};
  for(const width of [320,390,430,768,1280]){
   await command('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:width<=768});
-  role='admin';records.kinesiologo=[];await navigate('/clinical-preview?module=pacientes');
+  role='admin';records.kinesiologo=[];await navigate('/dashboard');
+  await wait("document.querySelector('.onboarding-home-links a')!==null");
+  assert.ok(await evaluate(`(()=>{const header=document.querySelector('.onboarding-home header').getBoundingClientRect(),links=[...document.querySelectorAll('.onboarding-home-links a')].map(x=>x.getBoundingClientRect());return header.bottom<=links[0].top&&links.every((r,i)=>i===0||links[i-1].bottom<=r.top)&&document.documentElement.scrollWidth<=innerWidth+1})()`),'home overlaps '+width);
+  await click('Agregar paciente de prueba');
   await wait("document.querySelector('select[aria-label=\"Profesional a cargo\"]')?.options.length===2");
   await select('Profesional a cargo','fixture-pro');
-  await wait("document.querySelector('select[aria-label=\"Nuevo paciente ficticio\"]')?.options.length===6");
-  await select('Nuevo paciente ficticio','1');await click('Asignar paciente de prueba');
+  await wait("document.querySelector('select[aria-label=\"Nuevo paciente ficticio\"]')?.options.length===5");
+  await click('Asignar paciente de prueba');await wait("document.body.innerText.includes('asignado correctamente')");
   await wait("document.body.innerText.includes('Estado del caso: Asignado · sin cita')");
-  await click('Ver agenda de prueba');await click('Agendar cita de prueba');
+  await click('Agendar ahora');await click('Agendar cita de prueba');
   await wait("document.body.innerText.includes('Estado del caso: Pendiente')");
   assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth+1'),'viewport overflow '+width);
   role='kinesiologo';await navigate('/clinical-preview');await wait("document.body.innerText.includes('Estado del caso: Pendiente')");
