@@ -75,10 +75,11 @@ const selectRecord=(db,kind,id,locked=false)=>one(db,'SELECT r.*, p.firstName pa
 const recordRows=async(db,u,k,pid)=>{const sql='SELECT r.*,p.firstName patientFirstName,p.firstName patientName,p.lastName patientLastName,pr.firstName professionalFirstName,pr.lastName professionalLastName,pr.role professionalRole,pr.rut professionalRut FROM '+k+' r JOIN patients p ON p.id=r.patientId JOIN professionals pr ON pr.id=r.professionalId WHERE p.archived=0';const params=[];let where='';if(u.role!=='admin'){where+=' AND r.professionalId=?';params.push(await professionalFor(db,u)??'')}if(pid){await getPatient(db,u,pid);where+=' AND r.patientId=?';params.push(pid)}return all(db,sql+where+' ORDER BY r.id',...params)};
 async function body(req){const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;must(size<=65536,413,'Solicitud demasiado grande');chunks.push(chunk)}try{const v=JSON.parse(Buffer.concat(chunks).toString()||'{}');must(v&&typeof v==='object'&&!Array.isArray(v),400,'Solicitud inválida');return v}catch{throw err(400,'JSON inválido')}}
 function reply(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(status===204?'':JSON.stringify(data))}
-export function createServer({db,origin='http://127.0.0.1:3000',secureCookies=true,allowLegacyFixtures=false,syntheticOnly=false,onboarding=false,adminTotpSecret,adminSetupEnabled=false,invitationMailer=createInvitationMailer({mode:'manual'})}){
+export function createServer({db,origin='http://127.0.0.1:3000',secureCookies=true,allowLegacyFixtures=false,syntheticOnly=false,onboarding=false,adminTotpSecret,adminSetupEnabled=false,clinicalLab=false,invitationMailer=createInvitationMailer({mode:'manual'})}){
  must(secureCookies||/^http:\/\/127\.0\.0\.1:\d+$/.test(origin),500,'Cookies inseguras solo en laboratorio loopback');
  const totp=onboarding?decodeTotpSecret(adminTotpSecret):null;
  if(onboarding)must(!syntheticOnly&&!allowLegacyFixtures,500,'Onboarding must be isolated from demo fixtures');
+ if(clinicalLab)must(onboarding&&!secureCookies&&process.env.NODE_ENV!=='production'&&!process.env.RAILWAY_PUBLIC_DOMAIN&&/^http:\/\/127\.0\.0\.1:\d+$/.test(origin),500,'Clinical candidate is loopback laboratory only');
  const demoPatient=v=>{if(syntheticOnly)must(v.rut.startsWith('99')&&v.phone==='000000000',400,'DEMO: utiliza RUT ficticio 99… y teléfono 000000000');return v};
  const demoProfessional=v=>{if(syntheticOnly)must(v.rut.startsWith('99')&&(v.correo.endsWith('@example.invalid')||invitationMailer.allowsRecipient(v.correo))&&(!v.telefono||v.telefono==='000000000'),400,'DEMO: RUT ficticio 99…, teléfono 000000000 y correo example.invalid o piloto autorizado');if(onboarding){must(v.role==='kinesiologo'&&invitationMailer.allowsRecipient(v.correo)&&!v.rut.startsWith('99')&&(!v.telefono||/^\d{9}$/.test(v.telefono))&&!v.direccion,400,'Usa datos de un kinesiólogo y correo válido; dirección no requerida');}return v};
  const deliver=async(email,token)=>{try{return await invitationMailer.send({email,token})}catch{return {delivery:'uncertain'}}};
@@ -128,6 +129,61 @@ export function createServer({db,origin='http://127.0.0.1:3000',secureCookies=tr
    if(resource==='auth'&&id==='logout'&&method==='POST'){const raw=rawCookie(req);if(raw)await transaction(db,async()=>{const sess=await one(db,'SELECT userId FROM sessions WHERE tokenHash=? AND revokedAt IS NULL',tokenHash(raw));if(sess){await one(db,'SELECT id FROM users WHERE id=? FOR UPDATE',sess.userId);const result=await run(db,'UPDATE sessions SET revokedAt=now() WHERE tokenHash=? AND revokedAt IS NULL',tokenHash(raw));if(result.changes)await audit(db,{id:sess.userId},'logout','session',sess.userId)}});res.setHeader('Set-Cookie',cookie('',secureCookies,0));return reply(res,204,null)}
    const u=await authenticate(req,db);if(!['GET','HEAD'].includes(method))Object.assign(requestAuth.getStore(),{id:u.id,tokenHash:tokenHash(rawCookie(req))});
    if(resource==='auth'&&id==='profile'&&method==='GET')return reply(res,200,{user:u});
+   // Explicitly disabled on Railway. Only synthetic fixtures in the isolated candidate DB.
+   if(resource==='clinical-lab'){
+    must(clinicalLab&&onboarding,403,'El candidato clínico no está habilitado en este entorno');
+    must((await one(db,'SELECT current_database() AS name')).name==='kine_clinical_lab',403,'Base de laboratorio requerida');
+    must(['admin','kinesiologo'].includes(u.role),403,'Acceso restringido');
+    const isAdmin=u.role==='admin',prof=await professionalFor(db,u);
+    const scope=(alias='p')=>isAdmin?'':' AND '+alias+'.professional_id=?';
+    const args=isAdmin?[]:[prof??''];
+    const patient=(pid)=>one(db,'SELECT * FROM clinical_candidate.patients p WHERE p.id=?'+scope(),pid,...args);
+    const visit=(aid,locked=false)=>one(db,'SELECT a.*,p.name,p.rut,p.address,p.insurance,p.diagnosis,p.reason,p.medications FROM clinical_candidate.appointments a JOIN clinical_candidate.patients p ON p.id=a.patient_id WHERE a.id=?'+scope('a')+(locked?' FOR UPDATE OF a':''),aid,...args);
+    const noExtras=(b,keys)=>must(Object.keys(b).every(k=>keys.includes(k)),400,'Campos no reconocidos');
+    if(method==='GET'&&!sub&&id==='patients'){
+     const records=await all(db,'SELECT p.*,pr.firstName AS professionalFirstName,pr.lastName AS professionalLastName FROM clinical_candidate.patients p JOIN professionals pr ON pr.id=p.professional_id WHERE true'+scope()+' ORDER BY p.registered_at DESC',...args);
+     await audit(db,u,'clinical_lab_read','patient','list');return reply(res,200,records);
+    }
+    if(method==='GET'&&!sub&&id==='appointments'){
+     const records=await all(db,'SELECT a.*,p.name AS patientName, (SELECT notes FROM clinical_candidate.evolution_versions e WHERE e.appointment_id=a.id ORDER BY e.revision DESC LIMIT 1) AS latest_note FROM clinical_candidate.appointments a JOIN clinical_candidate.patients p ON p.id=a.patient_id WHERE true'+scope('a')+' ORDER BY a.appointment_date,a.appointment_time',...args);
+     await audit(db,u,'clinical_lab_read','appointment','list');return reply(res,200,records);
+    }
+    if(method==='GET'&&id==='reports'&&sub){
+     const a=await visit(sub);must(a,404,'Atención no encontrada');
+     const r=await one(db,'SELECT * FROM clinical_candidate.epicrises WHERE appointment_id=?',sub);must(r,404,'Informe no encontrado');
+     await audit(db,u,'clinical_lab_read','report',sub);return reply(res,200,r);
+    }
+    if(method==='POST'&&!sub&&id==='patients'){
+     admin(u);const b=await body(req);
+     noExtras(b,['name','rut','address','insurance','diagnosis','reason','medications','professionalId']);
+     const patientId=randomUUID(), values=[text(b.name,140),rut(b.rut),text(b.address,300),text(b.insurance,30),text(b.diagnosis,1000),text(b.reason,2000),text(b.medications,2000)];
+     must(['Fonasa','Isapre','Particular','Otra','No informada'].includes(values[3]),400,'Previsión inválida');
+     const professionalId=text(b.professionalId,100);
+     await transaction(db,async()=>{must(await one(db,'SELECT p.id FROM professionals p JOIN users u ON u.id=p.userId WHERE p.id=? AND u.active=1 AND u.role=? FOR UPDATE OF u',professionalId,'kinesiologo'),409,'Selecciona un profesional activo');await run(db,'INSERT INTO clinical_candidate.patients(id,name,rut,address,insurance,diagnosis,reason,medications,professional_id,registered_by) VALUES(?,?,?,?,?,?,?,?,?,?)',patientId,...values,professionalId,u.id);await audit(db,u,'clinical_lab_create','patient',patientId)});
+     return reply(res,201,await patient(patientId));
+    }
+    if(method==='POST'&&!sub&&id==='appointments'){
+     admin(u);const b=await body(req);noExtras(b,['patientId','appointmentDate','appointmentTime','duration']);
+     const d=date(b.appointmentDate),tm=time(b.appointmentTime),duration=b.duration??45,[h,m]=tm.split(':').map(Number);
+     must(Number.isInteger(duration)&&duration>=15&&duration<=180&&duration%15===0&&h*60+m+duration<1440,400,'Horario o duración inválidos');
+     const aid=randomUUID();
+     await transaction(db,async()=>{const p=await patient(text(b.patientId,100));must(p,404,'Paciente no encontrado');must(await one(db,'SELECT p.id FROM professionals p JOIN users u ON u.id=p.userId WHERE p.id=? AND u.active=1 AND u.role=? FOR UPDATE OF u',p.professional_id,'kinesiologo'),409,'Profesional no activo');await run(db,'INSERT INTO clinical_candidate.appointments(id,patient_id,professional_id,appointment_date,appointment_time,duration) VALUES(?,?,?,?,?,?)',aid,p.id,p.professional_id,d,tm,duration);await audit(db,u,'clinical_lab_schedule','appointment',aid)});
+     return reply(res,201,await visit(aid));
+    }
+    if(method==='POST'&&id==='evolutions'&&sub){
+     must(!isAdmin,403,'La evolución corresponde al kinesiólogo asignado');const b=await body(req);noExtras(b,['notes','revision']);
+     const notes=text(b.notes,8000);must(Number.isInteger(b.revision)&&b.revision>=0,400,'Versión inválida');
+     const result=await transaction(db,async()=>{const a=await visit(sub,true);must(a,404,'Atención no encontrada');must(a.stage!=='closed'&&a.revision===b.revision,409,'Atención cerrada o versión desactualizada');const rev=a.revision+1;await run(db,'INSERT INTO clinical_candidate.evolution_versions(appointment_id,revision,notes,author_id) VALUES(?,?,?,?)',sub,rev,notes,u.id);await run(db,"UPDATE clinical_candidate.appointments SET stage='documented',revision=? WHERE id=?",rev,sub);await audit(db,u,'clinical_lab_evolution','appointment',sub);return {revision:rev,notes}});
+     return reply(res,200,result);
+    }
+    if(method==='POST'&&id==='reports'&&sub){
+     must(!isAdmin,403,'El cierre corresponde al kinesiólogo asignado');const b=await body(req);noExtras(b,['revision']);
+     must(Number.isInteger(b.revision)&&b.revision>=1,400,'Versión inválida');
+     const result=await transaction(db,async()=>{const a=await visit(sub,true);must(a,404,'Atención no encontrada');must(a.stage==='documented'&&a.revision===b.revision,409,'La atención debe estar documentada y vigente');const e=await one(db,'SELECT notes,recorded_at FROM clinical_candidate.evolution_versions WHERE appointment_id=? AND revision=?',sub,a.revision);must(e,409,'Evolución faltante');const snapshot={name:a.name,rut:a.rut,address:a.address,insurance:a.insurance,diagnosis:a.diagnosis,reason:a.reason,medications:a.medications,appointmentDate:a.appointment_date,appointmentTime:a.appointment_time,notes:e.notes,recordedAt:e.recorded_at};await run(db,'INSERT INTO clinical_candidate.epicrises(appointment_id,author_id,snapshot) VALUES(?,?,?::jsonb)',sub,u.id,JSON.stringify(snapshot));await run(db,"UPDATE clinical_candidate.appointments SET stage='closed' WHERE id=?",sub);await audit(db,u,'clinical_lab_close','report',sub);return snapshot});
+     return reply(res,201,result);
+    }
+    throw err(404,'Ruta clínica de laboratorio no disponible');
+   }
    // Synthetic intake/drafts only. Neither real clinical tables nor payment services are opened.
    if(onboarding&&resource==='practice'&&!sub){
     must(['admin','kinesiologo'].includes(u.role),403,'Acceso restringido');

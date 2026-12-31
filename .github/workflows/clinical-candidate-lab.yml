@@ -1,0 +1,43 @@
+name: Clinical candidate - isolated database laboratory
+on:
+  push:
+    branches: [feature/kine-total-clinical-candidate]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  clinical-candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: kine_fixture
+          POSTGRES_PASSWORD: fixture-ci-only
+          POSTGRES_DB: kine_clinical_lab
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U kine_fixture -d kine_clinical_lab"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+    env:
+      TEST_CLINICAL_CANDIDATE_URL: postgresql://kine_fixture:fixture-ci-only@127.0.0.1:5432/kine_clinical_lab
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Clinical candidate API and isolation
+        run: |
+          (cd backend/postgres && npm ci --ignore-scripts --no-audit --no-fund)
+          node --test qa/clinical-candidate.test.mjs
+      - name: Check candidate and existing preview builds
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          VITE_API_URL=http://127.0.0.1:3002/api VITE_ONBOARDING_MODE=1 VITE_CLINICAL_LAB=1 npm run build
+          grep -q 'CANDIDATO CLÍNICO' build/assets/*.js
+          VITE_API_URL=/api VITE_ONBOARDING_MODE=1 npm run build
+          if grep -q 'CANDIDATO CLÍNICO' build/assets/*.js; then echo "Candidate UI leaked into production build"; exit 1; fi
+          npm test

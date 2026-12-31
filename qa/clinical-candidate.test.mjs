@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {randomBytes} from 'node:crypto';
+import {openDb,createServer,createUser} from '../backend/postgres/server.mjs';
+import {decodeTotpSecret,totpCode} from '../backend/postgres/admin-totp.mjs';
+
+test('isolated production candidate: intake, role-scoped agenda, history and epicrisis',async t=>{
+ const url=process.env.TEST_CLINICAL_CANDIDATE_URL;
+ assert.ok(url&&new URL(url).pathname==='/kine_clinical_lab');
+ const db=await openDb(url);t.after(()=>db.end());
+ await db.query(readFileSync(new URL('../backend/postgres/clinical-candidate-schema.sql',import.meta.url),'utf8'));
+ const secret='GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',password=randomBytes(24).toString('hex');
+ const names=['Admin fixture','Profesional fixture A','Profesional fixture B'];
+ const users=[];
+ for(let i=0;i<3;i++)users.push(await createUser(db,{firstName:names[i],lastName:'Prueba',email:'fixture'+i+'@example.com',password},i===0?'admin':'kinesiologo'));
+ for(let i=1;i<3;i++)await db.query("INSERT INTO professionals(id,userId,firstName,lastName,rut,correo,role) VALUES($1,$2,$3,'Prueba',$4,$5,'kinesiologo')",['p'+i,users[i].id,names[i],fakeRut(88000000+i),users[i].email]);
+ const server=createServer({db,onboarding:true,adminTotpSecret:secret,secureCookies:false,clinicalLab:true});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)));
+ const origin='http://127.0.0.1:3000',base='http://127.0.0.1:'+server.address().port+'/api';
+ async function req(method,path,b,cookie){const r=await fetch(base+path,{method,headers:{Origin:origin,'Content-Type':'application/json','X-Kine-Request':'1',...(cookie?{Cookie:cookie}:{})},...(b?{body:JSON.stringify(b)}:{})});return {status:r.status,data:r.status===204?null:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}}
+ const login=async i=>(await req('POST','/auth/login',{email:users[i].email,password,...(i===0?{otp:totpCode(decodeTotpSecret(secret),Math.floor(Date.now()/30000))}:{})})).cookie;
+ const admin=await login(0),pro=await login(1),other=await login(2);
+ assert.ok(admin&&pro&&other);
+ const p='/clinical-lab/patients',a='/clinical-lab/appointments';
+ const intake=(n,professionalId)=>({name:'Caso sintético '+n,rut:fakeRut(99000100+n),address:'Domicilio de prueba',insurance:'Fonasa',diagnosis:'Diagnóstico sintético',reason:'Consulta sintética',medications:'No informados',professionalId});
+ assert.equal((await req('GET',p)).status,401);
+ assert.equal((await req('POST',p,intake(1,'p1'),pro)).status,403);
+ assert.equal((await req('POST',p,{...intake(1,'p1'),rut:'12345678-0'},admin)).status,400);
+ assert.equal((await req('POST',p,intake(1,'missing'),admin)).status,409);
+ const first=await req('POST',p,intake(1,'p1'),admin);assert.equal(first.status,201);
+ const second=await req('POST',p,intake(2,'p2'),admin);assert.equal(second.status,201);
+ assert.equal((await req('POST',p,intake(1,'p2'),admin)).status,409);
+ assert.deepEqual((await req('GET',p,null,pro)).data.map(x=>x.id),[first.data.id]);
+ assert.deepEqual((await req('GET',p,null,other)).data.map(x=>x.id),[second.data.id]);
+ const book={patientId:first.data.id,appointmentDate:'2027-01-03',appointmentTime:'10:00',duration:45};
+ assert.equal((await req('POST',a,book,pro)).status,403);
+ const b=await req('POST',a,book,admin);assert.equal(b.status,201);
+ assert.equal((await req('POST',a,{...book,appointmentTime:'10:30'},admin)).status,409);
+ assert.deepEqual((await req('GET',a,null,other)).data,[]);
+ const path='/clinical-lab/evolutions/'+b.data.id,report='/clinical-lab/reports/'+b.data.id;
+ assert.equal((await req('POST',path,{notes:'Nota sintética',revision:0},other)).status,404);
+ assert.equal((await req('POST',path,{notes:'Nota sintética',revision:0},admin)).status,403);
+ assert.equal((await req('POST',path,{notes:'Nota sintética inicial',revision:0},pro)).status,200);
+ assert.equal((await req('POST',path,{notes:'Nota sintética corregida',revision:1},pro)).status,200);
+ assert.equal((await req('POST',path,{notes:'Nota desactualizada',revision:1},pro)).status,409);
+ assert.equal((await req('POST',report,{revision:1},pro)).status,409);
+ assert.equal((await req('POST',report,{revision:2},pro)).status,201);
+ assert.equal((await req('POST',path,{notes:'Nota cerrada',revision:2},pro)).status,409);
+ assert.equal((await req('GET',report,null,other)).status,404);
+ const sealed=await req('GET',report,null,pro);assert.equal(sealed.status,200);assert.equal(sealed.data.snapshot.notes,'Nota sintética corregida');
+ assert.equal((await db.query('SELECT count(*)::int AS n FROM clinical_candidate.evolution_versions')).rows[0].n,2);
+ await assert.rejects(db.query('UPDATE clinical_candidate.evolution_versions SET notes=$1',['forbidden']));
+ // Existing live clinical route is still denied, even in the candidate.
+ assert.equal((await req('GET','/patients',null,admin)).status,403);
+ const fallback=createServer({db,onboarding:true,adminTotpSecret:secret,secureCookies:false});
+ await new Promise(r=>fallback.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>fallback.close(r)));
+ const denied=await fetch('http://127.0.0.1:'+fallback.address().port+'/api/clinical-lab/patients',{headers:{Cookie:admin}});assert.equal(denied.status,403);
+});
+function fakeRut(n){let s=0,m=2;for(const c of String(n).split('').reverse()){s+=Number(c)*m;m=m===7?2:m+1}const d=11-s%11;return n+'-'+(d===11?'0':d===10?'K':d)}

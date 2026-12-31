@@ -8,6 +8,8 @@ import Dashboard from './pages/Dashboard';
 import Onboarding from './pages/Onboarding';
 import AdminSetup from './pages/AdminSetup';
 import ClinicalPreview from './pages/ClinicalPreview';
+import ClinicalCandidate from './pages/ClinicalCandidate';
+const clinicalLab=import.meta.env.VITE_CLINICAL_LAB==='1';
 const onboarding=import.meta.env.VITE_ONBOARDING_MODE==='1';
 import Calendar from './pages/Calendar';
 import Appointments from './pages/Appointments';
@@ -39,7 +41,8 @@ function App() {
             </ProtectedRoute>
           }
         >
-          <Route path="/dashboard" element={onboarding?<Onboarding/>:<Dashboard />} />
+          <Route path="/dashboard" element={clinicalLab?<ClinicalCandidate/>:onboarding?<Onboarding/>:<Dashboard />} />
+          {clinicalLab&&<Route path="/clinical-candidate" element={<ProtectedRoute allowedRoles={['admin','kinesiologo']}><ClinicalCandidate/></ProtectedRoute>}/>}
           {onboarding&&<Route path="/clinical-preview" element={<ProtectedRoute allowedRoles={['admin','kinesiologo']}><ClinicalPreview/></ProtectedRoute>}/>}
 {!onboarding&&<Route path="/calendar" element={<Calendar />} />}
 {!onboarding&&<Route path="/appointments" element={<Appointments />} />}
