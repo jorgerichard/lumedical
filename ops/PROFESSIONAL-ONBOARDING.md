@@ -53,12 +53,5 @@ por separado en custodia del propietario. La clave TOTP del propietario se custo
 solo en laboratorio aislado y base nueva kine_restore_* (requiere KINE_RESTORE_LAB=1), nunca sobre
 producción: autentica antes de restaurar y revoca la totalidad de sesiones e invitaciones pendientes.
 
-## Acceso a la vista clínica de prueba
-ADMIN y kinesiólogos autenticados tienen el enlace «Ir a mi aplicación (prueba)» hacia
-/clinical-preview. Es una práctica interactiva efímera con un único caso inventado,
-sin formularios de datos personales ni peticiones a las API clínicas. Permite ensayar
-agenda, evolución, cierre de informe y registro de pago; solo el rol ADMIN puede
-simular la confirmación de pago. La simulación se reinicia al salir o cambiar de
-cuenta; no se conecta al DEMO persistido ni al registro profesional. No es aún el
-módulo clínico operativo, no genera PDFs válidos ni realiza cobros.
-El backend, sus permisos PostgreSQL y la puerta clínica real permanecen sin cambios.
+## Práctica persistente por cuenta
+ADMIN y kinesiólogos autenticados acceden a cinco casos predefinidos desde «Mi aplicación (prueba)» y los módulos de agenda, pacientes, evolución, informes y pagos. Se guardan exclusivamente número de caso, fecha/hora, etapa y vínculo al usuario en la tabla practice_cases. No se admiten nombres, RUT, texto libre, expedientes reales ni cobros. ADMIN puede consultar el perfil y los casos del profesional, y confirmar un pago ficticio pendiente; no puede modificar sus otras etapas ni suplantar su sesión. Profesionales solo consultan sus propios datos. La migración 7 agrega una tabla independiente en el volumen existente, de forma idempotente, sin cambiar usuarios, claves, roles clínicos ni expedientes. Los respaldos cifrados incluyen esta tabla. La puerta clínica real sigue cerrada.

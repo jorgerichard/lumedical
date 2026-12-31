@@ -317,6 +317,7 @@ jobs:
           docker exec -e BACKUP_KEY -e KINE_RESTORE_LAB=1 kine_onboarding_ci bash /app/ops/onboarding-recovery.sh restore-lab /tmp/onboarding-backup.enc kine_restore_ci
           docker exec kine_onboarding_ci bash -c 'export PGPASSWORD="$(cat /data/kine-onboarding/owner-password)"; test "$(psql -h 127.0.0.1 -U kine_admin -d kine_restore_ci -At -c "SELECT count(*) FROM users WHERE role=\$\$admin\$\$" )" = 1'
           docker exec kine_onboarding_ci bash -c 'export PGPASSWORD="$(cat /data/kine-onboarding/owner-password)"; test "$(psql -h 127.0.0.1 -U kine_admin -d kine_restore_ci -At -c "SELECT count(*) FROM sessions WHERE revokedat IS NULL")" = 0'
+          docker exec kine_onboarding_ci bash -c 'export PGPASSWORD="$(cat /data/kine-onboarding/owner-password)"; test "$(psql -h 127.0.0.1 -U kine_admin -d kine_restore_ci -At -c "SELECT stage FROM practice_cases WHERE case_no=1")" = 2'
           echo 'Encrypted restore rehearsal PASS'
           docker stop --time 30 kine_onboarding_ci >/dev/null
           test "$(docker inspect --format '{{.State.ExitCode}}' kine_onboarding_ci)" = 0

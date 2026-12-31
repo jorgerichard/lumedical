@@ -8,5 +8,5 @@ export default function Onboarding(){
  return <section className="page"><h2>Incorporación profesional</h2><p>Bienvenido, {user?.firstName}. Esta cuenta es independiente de la demostración.</p>
  {user?.role==='admin'?<Link className="btn-primary" to="/professionals">Gestionar profesionales e invitaciones</Link>:<><p>Tu cuenta está activa.</p>{profile&&<p>Perfil: {profile.firstName} {profile.lastName} · {profile.correo}</p>}</>}
  <div className="onboarding-actions"><Link className="btn-primary" to="/clinical-preview">Ir a mi aplicación (prueba)</Link></div>
- <p role="note">La aplicación de prueba permite practicar con datos ficticios. Los expedientes clínicos reales permanecen cerrados hasta validar su seguridad.</p></section>;
+ <p role="note">La aplicación de prueba conserva los casos ficticios por cuenta. Los expedientes clínicos reales permanecen cerrados hasta validar su seguridad.</p></section>;
 }

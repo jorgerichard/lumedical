@@ -101,3 +101,7 @@ export const createMessage = (data) => API.post('/messages', data);
 export const markMessageAsRead = (id) => API.put(`/messages/${id}/read`);
 export const toggleMessageStar = (id, isStarred) => API.put(`/messages/${id}/star`, { isStarred });
 export const deleteMessage = (id) => API.delete(`/messages/${id}`);
+
+// Fixed synthetic practice records; separate from the clinical API.
+export const getPractice = professionalId => API.get('/practice'+(professionalId?'/'+encodeURIComponent(professionalId):''));
+export const updatePractice = (professionalId,data) => API.post('/practice'+(professionalId?'/'+encodeURIComponent(professionalId):''),data);

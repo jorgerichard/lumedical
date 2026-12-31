@@ -13,3 +13,7 @@
 .onboarding-actions{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0}
 .onboarding-actions a{display:inline-flex;align-items:center;min-height:44px;text-decoration:none;text-align:center;justify-content:center;white-space:normal}
 @media(max-width:640px){.clinical-preview-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.clinical-preview-tabs button:last-child{grid-column:1/-1}.onboarding-actions a{width:100%}}
+.clinical-preview-module label{display:grid;gap:6px;width:100%;max-width:420px;font-weight:600}
+.clinical-preview-module input,.clinical-preview-module select{width:100%;max-width:100%;box-sizing:border-box;padding:10px;border:1px solid #b5d4d6;border-radius:9px;min-height:44px;background:#fff;color:#173e45;font:inherit}
+
+.practice-agenda{display:grid;gap:8px}.practice-agenda button{text-align:left;max-width:100%;overflow-wrap:anywhere;justify-self:stretch}

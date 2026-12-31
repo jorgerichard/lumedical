@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import {Link} from 'react-router-dom';
 import { getProfessionals, createProfessional, updateProfessional, issueProfessionalInvitation, changeProfessionalAccess, searchProfessionals, getProfessionalPatients } from '../services/api';
 import './Pages.css';
 
@@ -117,11 +118,11 @@ export default function Professionals() {
 
   const openProfessionalProfile = async (professional) => {
     setProfileProfessional(professional);
-    await fetchProfessionalPatients(professional.id, profileMonth);
+    if(!onboarding)await fetchProfessionalPatients(professional.id, profileMonth);
   };
 
   useEffect(() => {
-    if (profileProfessional) {
+    if (profileProfessional&&!onboarding) {
       fetchProfessionalPatients(profileProfessional.id, profileMonth);
     }
   }, [profileMonth]);
@@ -386,8 +387,8 @@ export default function Professionals() {
               </td>
               <td data-label="Acceso">{({active:'Activo',suspended:'Suspendido',invited:'Invitación pendiente',unlinked:'Sin cuenta'})[professional.accountStatus]||'Sin cuenta'}{onboarding&&professional.accountStatus==='invited'&&<small> · {({accepted:'Correo aceptado',failed:'Correo rechazado',uncertain:'Entrega por confirmar'})[professional.inviteDelivery]||'Envío pendiente'}</small>}</td>
               <td data-label="Acciones" className="kt-table-actions">
-                {!onboarding&&<button className="btn-secondary" onClick={() => openProfessionalProfile(professional)}>
-                  Perfil
+                {<button className="btn-secondary" onClick={() => openProfessionalProfile(professional)}>
+                  Ver perfil
                 </button>}
                 <button className="btn-primary" onClick={() => handleEdit(professional)}>
                   Editar
@@ -413,6 +414,13 @@ export default function Professionals() {
               </button>
             </div>
 
+            {onboarding?<section className="onboarding-actions" style={{display:'block'}}>
+              <p><strong>Correo:</strong> {profileProfessional.correo}</p>
+              <p><strong>Teléfono:</strong> {profileProfessional.telefono||'No informado'}</p>
+              <p><strong>Acceso:</strong> {({active:'Activo',suspended:'Suspendido',invited:'Invitación pendiente',unlinked:'Sin cuenta'})[profileProfessional.accountStatus]||'Sin cuenta'}</p>
+              {profileProfessional.userId?<Link className="btn-primary" to={'/clinical-preview?professional='+encodeURIComponent(profileProfessional.id)}>Ver aplicación de prueba del profesional</Link>:<p>Debe activar su cuenta antes de guardar sus casos de prueba.</p>}
+              <p>Vista administrativa; no ingresa a su sesión ni muestra su contraseña.</p>
+            </section>:<>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '18px' }}>
               <label style={{ fontWeight: '600', color: '#444' }}>Mes de consulta:</label>
               <input
@@ -458,6 +466,7 @@ export default function Professionals() {
             ) : (
               <p>No hay pacientes atendidos por este profesional en {formatMonthLabel(profileMonth)}.</p>
             )}
+            </>}
           </div>
         </div>
       )}
